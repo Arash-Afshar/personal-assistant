@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PA Host</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="app-bar">
+      <div class="brand">PA <span>Host</span></div>
+      <div class="bar-spacer"></div>
+      <span class="pill" id="status-pill">…</span>
+    </header>
+
+    <main id="main">
+      <!-- Not configured: PA is assumed to be set up by an agent from the
+           web / README prompt; this screen only points there. -->
+      <section id="view-not-configured" class="view hidden" aria-label="Not configured">
+        <div class="stage">
+          <h1>PA isn't configured yet</h1>
+          <p class="lead">
+            PA Host assumes PA has already been set up on this machine by a coding agent.
+            Get the setup prompt from the
+            <a href="#" data-open-url data-url="https://aranite.com/blog/personal-assistant/">aranite guide</a>
+            or the <strong>Install</strong> section of the repo <code>README.md</code>, paste it into your
+            coding agent (Pi, Claude Code, Codex, Cursor, …), and let it finish.
+            Then click <strong>Check status</strong> — this dashboard will show the QR code, pair link, and health.
+          </p>
+          <div class="btn-row">
+            <button type="button" class="btn" id="check-setup-btn" data-keep-enabled>Check status</button>
+            <a class="btn secondary" href="#" data-open-url data-url="https://github.com/Arash-Afshar/personal-assistant">Open GitHub</a>
+            <a class="btn secondary" href="#" data-open-url data-url="https://aranite.com/blog/personal-assistant/">aranite guide</a>
+          </div>
+          <p class="hint hidden" id="setup-hint"></p>
+        </div>
+      </section>
+
+      <!-- Dashboard: one pane — QR centered at top, everything else below -->
+      <section id="view-dashboard" class="view view-dash hidden" aria-label="Dashboard">
+        <div class="stage dash dash-fit">
+          <div class="dash-pane">
+            <div class="qr-box" id="dash-qr">QR</div>
+            <p class="hint qr-hint">Scan to open and pair — token is in the QR.</p>
+
+            <div class="stat-row">
+              <span class="label">Service</span>
+              <span class="value" id="svc-state">—</span>
+            </div>
+            <div class="stat-row">
+              <span class="label">Health</span>
+              <span class="value" id="svc-health">—</span>
+            </div>
+            <div class="stat-row">
+              <span class="label">URL</span>
+              <span class="value mono" id="dash-url">https://…</span>
+            </div>
+            <div class="stat-row">
+              <span class="label">Pair URL</span>
+              <span class="value mono" id="dash-pair-url">—</span>
+            </div>
+            <div class="stat-row">
+              <span class="label">Pair code</span>
+              <span class="value mono" id="dash-pair-token">—</span>
+            </div>
+            <div class="stat-row">
+              <span class="label">Install</span>
+              <span class="value mono" id="svc-dir">—</span>
+            </div>
+            <div class="stat-row">
+              <span class="label">Database (summary)</span>
+              <span class="value" id="storage-summary">—</span>
+            </div>
+            <div class="stat-row">
+              <span class="label">Audit log (gzipped)</span>
+              <span class="value" id="storage-audit">—</span>
+            </div>
+            <p class="hint">Audit data is kept forever by default and is separate from chat history. Export or truncate it locally whenever you like — truncating never affects the app.</p>
+
+            <div class="btn-row wrap">
+              <button type="button" class="btn" id="open-btn">Open PA</button>
+              <button type="button" class="btn secondary" id="copy-url-btn">Copy URL</button>
+              <button type="button" class="btn secondary" id="copy-pair-btn">Copy code</button>
+              <button type="button" class="btn secondary" id="restart-btn">Restart</button>
+              <button type="button" class="btn secondary" id="refresh-dash-btn">Refresh</button>
+              <button type="button" class="btn secondary" id="open-dir-btn">Open folder</button>
+            </div>
+            <div class="errors hidden" id="svc-errors"></div>
+
+            <div class="dash-footer">
+              <button type="button" class="link-danger" id="uninstall-btn">Uninstall PA…</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Post-uninstall -->
+      <section id="view-uninstalled" class="view hidden" aria-label="Uninstalled">
+        <div class="stage">
+          <h1>PA removed</h1>
+          <p class="lead">
+            Services and the database are gone. Your files are still here if you want them:
+          </p>
+          <div class="url-box" id="left-dir">—</div>
+          <div class="btn-row">
+            <button type="button" class="btn secondary" id="left-open-dir-btn">Open folder</button>
+            <button type="button" class="btn" id="reinstall-btn">Check status</button>
+            <p class="hint">Install PA first — setup prompt is on the aranite guide or in the repo <code>README.md</code> (Install section) — then check status here.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Finish / long-task progress -->
+    <div class="progress-overlay hidden" id="progress-overlay" aria-live="polite">
+      <div class="progress-card">
+        <h2 id="progress-title">Working…</h2>
+        <p class="hint" id="progress-label">Starting</p>
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <p class="hint mono" id="progress-pct">0%</p>
+      </div>
+    </div>
+
+    <div class="toast hidden" id="toast" role="status"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

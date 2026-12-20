@@ -1,0 +1,25 @@
+[Unit]
+StartLimitIntervalSec=120
+StartLimitBurst=3
+Description=PA core server (Rust)
+After=network.target pa-core-agent-sidecar.service
+Wants=pa-core-agent-sidecar.service
+# plugin-api is optional (sibling plugins repo); start when installed.
+
+[Service]
+Type=simple
+WorkingDirectory=@ROOT@
+Environment=PA_REPO_ROOT=@ROOT@
+Environment=PA_WEB_DIR=@ROOT@/web
+Environment=PA_HOST=127.0.0.1
+Environment=PA_PORT=8788
+Environment=PA_SIDECAR_URL=http://127.0.0.1:8791
+Environment=PA_PLUGIN_API_URL=http://127.0.0.1:8792
+Environment=PA_PLUGINS_DIRS=%h/repos/pa-plugins-private:%h/repos/pa-plugins-public
+Environment=PATH=%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=@ROOT@/target/release/pa-server
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

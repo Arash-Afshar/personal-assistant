@@ -1,0 +1,43 @@
+/target/
+**/*.rs.bk
+.DS_Store
+.env
+.env.*
+*.token
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+id_ecdsa
+credentials/
+secrets/
+agent-sidecar/node_modules/
+voice-stt/node_modules/
+agent-sidecar/package-lock.json.bak
+# Never vendor private plugins into this public repo
+/plugins/local/
+/pa-plugins-private/
+/pa-plugins-public/
+*.sqlite
+*.sqlite-*
+.pa-uploads/
+.pa-out/
+*.gguf
+cursor-sdk-auth.json
+pending-resume.json
+**/pending-resume.json
+# Local / personal overlays (keep on disk; do not publish)
+# Local-only plugin smoke test (adapt scripts/plugin-smoke.sh.example to your plugins)
+/scripts/plugin-smoke.sh
+AGENTS.local.md
+/config.toml
+/.cursor/rules/local.mdc
+/.cursor/rules/local/
+# PA Host (Tauri)
+/host/frontend/
+/host/resources/pa-core.zip
+/host/node_modules/
+/host/src-tauri/target/
+/host/src-tauri/gen/

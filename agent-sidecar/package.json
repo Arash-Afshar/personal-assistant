@@ -1,0 +1,18 @@
+{
+  "name": "pa-agent-sidecar",
+  "version": "1.0.0",
+  "description": "PA agent sidecar — Pi RPC by default, Grok Build / @cursor/sdk fallback (+ pluggable providers) for the Rust core",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.353",
+    "@cursor/sdk": "^1.6.1"
+  }
+}

@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Generic plugin smoke test — local-only, not shipped as a runnable script.
+# Copy to scripts/plugin-smoke.sh (gitignored) and adapt the checks below to
+# the plugins installed on this machine, then run:
+#   ./scripts/plugin-smoke.sh
+# Requires a paired device token (pair once via $BASE/pair).
+# Checks: /api/plugins, one plugin's /plugin/<id>/, and one proxied plugin API.
+set -euo pipefail
+
+# --- Adapt these to your plugins ---
+PLUGIN_ID="${PLUGIN_ID:-<plugin-id>}"               # e.g. an installed plugin's id
+API_PATH="${API_PATH:-/api/<prefix>/}"     # a proxied plugin API path, e.g. /api/<prefix>/...
+
+if [[ "$PLUGIN_ID" == *"<plugin-id>"* || "$API_PATH" == *"<prefix>"* ]]; then
+  echo "plugin-smoke: set PLUGIN_ID and API_PATH (or edit this copy)" >&2
+  exit 1
+fi
+
+STATE="${PA_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/pa}"
+TOKEN_FILE="$STATE/device.token"
+BASE="${PA_BASE_URL:-http://127.0.0.1:8788}"
+
+if [[ ! -f "$TOKEN_FILE" ]]; then
+  echo "plugin-smoke: missing $TOKEN_FILE (pair once via $BASE/pair)" >&2
+  exit 1
+fi
+TOKEN="$(tr -d '[:space:]' <"$TOKEN_FILE")"
+auth=(-H "Authorization: Bearer $TOKEN")
+
+code="$(curl -sS -o /tmp/pa-plugins.json -w '%{http_code}' "${auth[@]}" "$BASE/api/plugins")"
+[[ "$code" == "200" ]] || { echo "plugin-smoke: /api/plugins → $code" >&2; exit 1; }
+
+PLUGIN_ID="$PLUGIN_ID" python3 - <<'PY'
+import json, os, sys
+plugins = json.load(open("/tmp/pa-plugins.json")).get("plugins") or []
+ids = sorted(h.get("id") for h in plugins if h.get("id"))
+print("plugins:", ", ".join(ids))
+if os.environ["PLUGIN_ID"] not in ids:
+    print(f"plugin-smoke: plugin {os.environ['PLUGIN_ID']!r} not in /api/plugins", file=sys.stderr)
+    sys.exit(1)
+PY
+
+code="$(curl -sS -o /tmp/pa-plugin.html -w '%{http_code}' "${auth[@]}" "$BASE/plugin/$PLUGIN_ID/")"
+[[ "$code" == "200" ]] || { echo "plugin-smoke: /plugin/$PLUGIN_ID/ → $code" >&2; exit 1; }
+grep -qi '<html' /tmp/pa-plugin.html || { echo "plugin-smoke: /plugin/$PLUGIN_ID/ body not HTML" >&2; exit 1; }
+echo "/plugin/$PLUGIN_ID/ ok"
+
+code="$(curl -sS -o /dev/null -w '%{http_code}' "${auth[@]}" "$BASE$API_PATH")"
+[[ "$code" == "200" ]] || { echo "plugin-smoke: $API_PATH → $code" >&2; exit 1; }
+echo "$API_PATH ok"
+echo "plugin-smoke: ok"

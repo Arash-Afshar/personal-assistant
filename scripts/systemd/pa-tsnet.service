@@ -1,0 +1,19 @@
+[Unit]
+StartLimitIntervalSec=120
+StartLimitBurst=5
+Description=PA embedded Tailscale (tsnet → :8788, no Funnel)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@ROOT@
+Environment=PA_TSNET_TARGET=http://127.0.0.1:8788
+Environment=PA_TSNET_CONTROL=127.0.0.1:8793
+Environment=PA_TSNET_STATE_DIR=%h/.local/state/pa/tsnet
+ExecStart=@ROOT@/target/release/pa-tsnet
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

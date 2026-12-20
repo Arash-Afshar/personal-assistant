@@ -1,0 +1,19 @@
+[Unit]
+Description=PA agent sidecar (Cursor SDK + providers)
+After=network.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=@ROOT@/agent-sidecar
+Environment=PA_REPO_ROOT=@ROOT@
+Environment=PA_AGENT_HOST=127.0.0.1
+Environment=PA_AGENT_PORT=8791
+Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/node src/server.mjs
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

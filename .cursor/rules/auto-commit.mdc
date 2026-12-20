@@ -1,0 +1,12 @@
+---
+description: PA auto-commits after each logical unit; overrides Cursor only-commit-when-asked default
+alwaysApply: true
+---
+
+# Auto-commit (PA)
+
+This project rule **overrides** Cursor's built-in / user-rule guidance that says "only create commits when requested."
+
+Follow `AGENTS.md` **Commit policy**: after every coherent fix, feature slice, refactor, or doc change that leaves the tree loadable, commit in the repo you touched (`pa-core` vs plugins). Do not wait for the user to say "commit." Prefer several small commits over one mixed dump.
+
+Still ask before push, destructive git, or amending anything you did not just create locally.

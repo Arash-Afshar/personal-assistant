@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PA Core — Architecture &amp; onboarding</title>
+  <style>
+    :root {
+      --bg: #f7f4ef;
+      --bg-deep: #ebe4d8;
+      --ink: #1a1c1a;
+      --muted: #5a5f5a;
+      --line: #cfc6b6;
+      --accent: #0f6b5c;
+      --accent-soft: #d8eee8;
+      --warn: #8a4b12;
+      --warn-soft: #f5e6d4;
+      --code-bg: #1e2420;
+      --code-ink: #e8efe9;
+      --card: #fffdf9;
+      --mono: "IBM Plex Mono", "SF Mono", ui-monospace, monospace;
+      --sans: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+      --display: "Fraunces", "Iowan Old Style", Georgia, serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #141816;
+        --bg-deep: #0e1110;
+        --ink: #e8ece8;
+        --muted: #9aa49a;
+        --line: #2c3530;
+        --accent: #5ecfb8;
+        --accent-soft: #1a3330;
+        --warn: #e0a46a;
+        --warn-soft: #332618;
+        --code-bg: #0a0d0b;
+        --code-ink: #d7e0d8;
+        --card: #1a1f1c;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      font-size: 1.05rem;
+      line-height: 1.55;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse 80% 50% at 10% -10%, var(--accent-soft), transparent 55%),
+        linear-gradient(180deg, var(--bg) 0%, var(--bg-deep) 100%);
+      min-height: 100vh;
+    }
+
+    a { color: var(--accent); text-underline-offset: 0.15em; }
+    a:hover { text-decoration-thickness: 2px; }
+
+    .wrap {
+      max-width: 52rem;
+      margin: 0 auto;
+      padding: 2.5rem 1.25rem 4rem;
+    }
+
+    header.hero {
+      padding: 1.5rem 0 2rem;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 2rem;
+    }
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 0 0 0.75rem;
+    }
+    h1 {
+      font-family: var(--display);
+      font-weight: 550;
+      font-size: clamp(2rem, 5vw, 2.75rem);
+      line-height: 1.15;
+      margin: 0 0 0.75rem;
+      letter-spacing: -0.02em;
+    }
+    .lede {
+      margin: 0;
+      max-width: 40rem;
+      color: var(--muted);
+      font-size: 1.1rem;
+    }
+
+    nav.toc {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 0.5rem;
+      padding: 1rem 1.25rem;
+      margin-bottom: 2.5rem;
+    }
+    nav.toc h2 {
+      font-size: 0.8rem;
+      font-family: var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin: 0 0 0.75rem;
+      color: var(--muted);
+    }
+    nav.toc ol {
+      margin: 0;
+      padding-left: 1.2rem;
+      columns: 2;
+      column-gap: 1.5rem;
+    }
+    nav.toc li { break-inside: avoid; margin: 0.25rem 0; }
+    @media (max-width: 640px) {
+      nav.toc ol { columns: 1; }
+    }
+
+    section { margin: 2.75rem 0; }
+    h2 {
+      font-family: var(--display);
+      font-size: 1.65rem;
+      font-weight: 550;
+      margin: 0 0 0.75rem;
+      letter-spacing: -0.015em;
+    }
+    h3 {
+      font-size: 1.1rem;
+      margin: 1.5rem 0 0.5rem;
+    }
+    p { margin: 0.65rem 0; }
+    ul, ol { margin: 0.5rem 0 0.75rem; padding-left: 1.3rem; }
+    li { margin: 0.3rem 0; }
+
+    .callout {
+      border-left: 3px solid var(--accent);
+      background: var(--accent-soft);
+      padding: 0.85rem 1rem;
+      border-radius: 0 0.4rem 0.4rem 0;
+      margin: 1rem 0;
+      color: var(--ink);
+    }
+    .callout.warn {
+      border-left-color: var(--warn);
+      background: var(--warn-soft);
+    }
+    .callout strong { color: inherit; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+      margin: 1rem 0;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 0.45rem;
+      overflow: hidden;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.65rem 0.75rem;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    th {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      background: color-mix(in srgb, var(--bg-deep) 55%, var(--card));
+    }
+    tr:last-child td { border-bottom: none; }
+    td code, p code, li code {
+      font-family: var(--mono);
+      font-size: 0.86em;
+      background: color-mix(in srgb, var(--line) 35%, transparent);
+      padding: 0.1em 0.35em;
+      border-radius: 0.25rem;
+    }
+
+    pre {
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      line-height: 1.45;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      padding: 1rem 1.1rem;
+      border-radius: 0.5rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+    }
+    pre .dim { opacity: 0.55; }
+    pre .hi { color: #7dd3c0; }
+
+    .flow {
+      display: grid;
+      gap: 0.5rem;
+      margin: 1rem 0;
+    }
+    .flow-step {
+      display: grid;
+      grid-template-columns: 2.5rem 1fr;
+      gap: 0.75rem;
+      align-items: start;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 0.45rem;
+      padding: 0.75rem 0.9rem;
+    }
+    .flow-n {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--accent);
+      padding-top: 0.15rem;
+    }
+    .flow-step strong { display: block; margin-bottom: 0.15rem; }
+    .flow-step span { color: var(--muted); font-size: 0.95rem; }
+
+    footer {
+      margin-top: 3rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,550&family=IBM+Plex+Mono:wght@400;500&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <p class="eyebrow">pa-core · contributor guide</p>
+      <h1>Architecture &amp; onboarding</h1>
+      <p class="lede">
+        PA is a personal assistant that runs on your machine: a vanilla PWA shell,
+        a Rust HTTP bridge, a Node agent sidecar, optional Tailscale HTTPS, and
+        pluggable plugins that live <em>outside</em> this repository.
+      </p>
+    </header>
+
+    <nav class="toc" aria-label="Contents">
+      <h2>Contents</h2>
+      <ol>
+        <li><a href="#what">What this repo is</a></li>
+        <li><a href="#packages">Packages</a></li>
+        <li><a href="#ports">Ports &amp; processes</a></li>
+        <li><a href="#flow">Request flow</a></li>
+        <li><a href="#auth">Auth model</a></li>
+        <li><a href="#memory">Memory &amp; turns</a></li>
+        <li><a href="#plugins">Plugins / plugins</a></li>
+        <li><a href="#voice">Voice</a></li>
+        <li><a href="#config">Config &amp; state</a></li>
+        <li><a href="#run">Quick start</a></li>
+        <li><a href="#out">Out of scope</a></li>
+      </ol>
+    </nav>
+
+    <section id="what">
+      <h2>What this repo is</h2>
+      <p>
+        <strong>pa-core</strong> is the public product core. It owns the shell UI,
+        session/chat/memory persistence, device pairing, plugin discovery, and the
+        agent turn lifecycle. Feature plugins are separate checkouts discovered via
+        <code>plugins_dirs</code> / <code>plugin.toml</code> — core should not hardcode
+        plugin business logic.
+      </p>
+      <div class="callout">
+        <strong>Companion pieces (not in this git tree):</strong>
+        plugin directories (<code>pa-plugins-private</code> / <code>pa-plugins-public</code>),
+        and <code>pa-plugin-api</code> (local axum backends on <code>:8792</code>).
+        Optional <code>host/</code> (PA Host) is in this repo — desktop setup copy +
+        dashboard; see <code>host/README.md</code>.
+      </div>
+    </section>
+
+    <section id="packages">
+      <h2>Packages</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Path</th>
+            <th>Lang</th>
+            <th>Role</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>crates/pa-server</code></td>
+            <td>Rust</td>
+            <td>
+              Main binary. Axum HTTP API, SQLite store, auth middleware, SSE,
+              static <code>web/</code>, plugin host, proxies to sidecar and plugin-api.
+              Entrypoint: <code>src/main.rs</code>.
+            </td>
+          </tr>
+          <tr>
+            <td><code>crates/pa-agent-client</code></td>
+            <td>Rust lib</td>
+            <td>
+              Shared HTTP client for the agent sidecar (<code>Sidecar</code>, one-shot
+              <code>ask</code>). Used by pa-server chat turns; plugins may reuse it.
+            </td>
+          </tr>
+          <tr>
+            <td><code>crates/pa-plugin-api</code></td>
+            <td>Rust lib</td>
+            <td>
+              <code>plugin.toml</code> types, plugin discovery under <code>plugins_dirs</code>,
+              static-root validation. Consumed by pa-server on reload.
+            </td>
+          </tr>
+          <tr>
+            <td><code>agent-sidecar/</code></td>
+            <td>Node ≥22</td>
+            <td>
+              Long-lived agent handles. NDJSON turn streams. Default provider
+              <strong>pi</strong>, sticky Cursor (<code>@cursor/sdk</code>) fallback.
+              Entrypoint: <code>src/server.mjs</code> (<code>npm start</code>).
+              Auth: Bearer from <code>sidecar.token</code>, loopback by default.
+            </td>
+          </tr>
+          <tr>
+            <td><code>web/</code></td>
+            <td>JS/HTML/CSS</td>
+            <td>
+              Offline-capable PWA shell: home, chat timeline, memory, dynamic plugin
+              mounts (<code>ui.shell_module</code>), QR pairing, mic. Served from
+              the checkout (edits are live). Entry: <code>index.html</code> →
+              <code>js/app.mjs</code>; SW <code>sw.js</code>.
+            </td>
+          </tr>
+          <tr>
+            <td><code>tsnet/</code></td>
+            <td>Go</td>
+            <td>
+              Embedded Tailscale node (<code>pa-tsnet</code>). HTTPS ListenTLS on
+              the MagicDNS name, reverse-proxies to pa-server <code>:8788</code>.
+              No Funnel. Control API on <code>:8793</code>. Host machine need not
+              run the Tailscale desktop app; phones still join the same tailnet.
+            </td>
+          </tr>
+          <tr>
+            <td><code>voice-stt/</code></td>
+            <td>Node CLI</td>
+            <td>
+              Local Parakeet/GGUF transcription via <code>transcribe-cpp</code>
+              (<code>cli.mjs</code> / <code>pa-transcribe</code>). Product path for
+              mic input; today invoked through plugin-api, not pa-server directly.
+            </td>
+          </tr>
+          <tr>
+            <td><code>scripts/</code></td>
+            <td>Bash + systemd</td>
+            <td>
+              <code>ensure-pa-server.sh</code> installs/restarts user units for
+              server, sidecar, tsnet, and optionally plugin-api + plugin timers.
+            </td>
+          </tr>
+          <tr>
+            <td><code>host/</code></td>
+            <td>Tauri</td>
+            <td>
+              Optional PA Host: dashboard (QR, pair code,
+              health, restart, uninstall) once PA is healthy. Setup is
+              agent-driven from the aranite guide or the Install section of
+              the repo <code>README.md</code>; unconfigured Host only links to
+              GitHub. Not a multi-step installer wizard —
+              see <code>host/README.md</code>.
+            </td>
+          </tr>
+          <tr>
+            <td><code>docs/</code></td>
+            <td>Docs</td>
+            <td>
+              Plugin contract (<code>plugins.md</code>), security/trust model
+              (<code>SECURITY.md</code>), and this onboarding page.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Cargo workspace members are the three crates under <code>crates/</code>.
+        License: MIT (<code>LICENSE</code>).
+      </p>
+    </section>
+
+    <section id="ports">
+      <h2>Ports &amp; processes</h2>
+      <table>
+        <thead>
+          <tr><th>Port</th><th>Process</th><th>Exposure</th><th>Role</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>8788</code></td>
+            <td><code>pa-server</code></td>
+            <td><strong>Internal only</strong> — loopback <code>127.0.0.1</code>. Never bind to <code>0.0.0.0</code> for remote access; remote clients go through pa-tsnet (below).</td>
+            <td>HTTP: API + PWA. Pairing (<code>/pair</code>) is loopback-only.</td>
+          </tr>
+          <tr>
+            <td><code>8791</code></td>
+            <td><code>agent-sidecar</code></td>
+            <td><strong>Internal only</strong> — loopback <code>127.0.0.1</code>, reached by <code>pa-server</code> alone.</td>
+            <td>Agent create / resume / turn streams.</td>
+          </tr>
+          <tr>
+            <td><code>8792</code></td>
+            <td><code>pa-plugin-api</code> (external)</td>
+            <td><strong>Internal only</strong> — loopback <code>127.0.0.1</code>, reached by <code>pa-server</code>'s proxy alone.</td>
+            <td>Plugin backends + <code>/api/transcribe</code>.</td>
+          </tr>
+          <tr>
+            <td><code>8793</code></td>
+            <td><code>pa-tsnet</code> control</td>
+            <td><strong>Internal only</strong> — loopback <code>127.0.0.1</code>, for local PA Host / status checks.</td>
+            <td>Status / Tailscale auth URL (<code>http://127.0.0.1:8793/status</code>).</td>
+          </tr>
+          <tr>
+            <td>tsnet HTTPS</td>
+            <td><code>pa-tsnet</code></td>
+            <td><strong>Exposed externally — via Tailscale only</strong> (embedded Tailscale node, MagicDNS HTTPS; no Funnel, no public <code>0.0.0.0</code> bind).</td>
+            <td>Phone / remote clients → proxy → <code>8788</code> on loopback.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="callout warn">
+        Do not bind <code>pa-server</code>, the sidecar, or the pa-tsnet control API
+        to <code>0.0.0.0</code>: they refuse non-loopback binds unless
+        <code>PA_ALLOW_REMOTE_BIND=1</code> (see Auth). Remote access is
+        pa-tsnet's job — keep the four ports above on <code>127.0.0.1</code> and
+        let Tailscale clients reach the app over tsnet HTTPS.
+      </div>
+    </section>
+
+    <section id="flow">
+      <h2>Request flow</h2>
+      <pre aria-label="Architecture diagram"><span class="dim">Phone / browser (PWA)</span>
+    │  HTTPS via pa-tsnet  <span class="dim">or</span>  http://127.0.0.1:8788
+    ▼
+<span class="hi">pa-server :8788</span>
+    ├─ device cookie / Bearer
+    ├─ SQLite  ~/.local/state/pa/pa.sqlite
+    ├─ static shell  &lt;repo&gt;/web/
+    ├─ /plugin/&lt;id&gt;/*  ← plugins_dirs
+    ├─ /api/&lt;prefix&gt;/* → plugin-api :8792 (plugin api_prefixes)
+    ├─ POST /api/sessions/…/voice → plugin-api /api/transcribe → voice-stt
+    └─ chat turn FSM
+           │  pa-agent-client
+           ▼
+      <span class="hi">agent-sidecar :8791</span>
+           │  pi (default) | cursor fallback
+           ▼
+      agent in project cwd
+           └─ harvest {cwd}/.pa-out/ → session downloads</pre>
+
+      <div class="flow">
+        <div class="flow-step">
+          <div class="flow-n">01</div>
+          <div>
+            <strong>Client</strong>
+            <span>Shell loads from pa-server. Pair once on loopback (<code>http://127.0.0.1:8788/pair</code>); phone QR is optional. HttpOnly cookie is the durable session; localStorage may hold a Bearer copy.</span>
+          </div>
+        </div>
+        <div class="flow-step">
+          <div class="flow-n">02</div>
+          <div>
+            <strong>Turn</strong>
+            <span>User message → pa-server records turn state (<code>idle</code> → <code>provider_running</code> → terminal) and streams via sidecar + SSE.</span>
+          </div>
+        </div>
+        <div class="flow-step">
+          <div class="flow-n">03</div>
+          <div>
+            <strong>Done</strong>
+            <span>Sidecar emits <code>done</code>/<code>error</code>. Memory digest may update. Files under <code>.pa-out/</code> become download chips only when the user asked for a file.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="auth">
+      <h2>Auth model</h2>
+      <ul>
+        <li>
+          <strong>Device token</strong> — under state dir. Shown only on a
+          <em>true local</em> <code>/pair</code> / <code>/api/pair</code>
+          (loopback TCP peer, and if <code>X-Forwarded-For</code> is present
+          <em>every</em> hop must be loopback — blocks tsnet remotes and
+          spoofed <code>X-Forwarded-For: 127.0.0.1</code> prefixes).
+        </li>
+        <li>
+          <strong>QR</strong> — host <code>http://127.0.0.1:8788/pair</code> shows a
+          MagicDNS <code>#pair=&lt;token&gt;</code> QR. Phone Camera opens that URL;
+          the shell consumes the fragment and sets an HttpOnly cookie
+          (<code>Secure</code> on <code>*.ts.net</code>). Home Screen PWAs may lack
+          Safari <code>localStorage</code> — boot restores from the cookie.
+        </li>
+        <li>
+          <strong>API gate</strong> — <code>localhost_open = false</code> by default.
+          <code>/api/*</code> and <code>/plugin/*</code> require the device cookie or
+          Bearer (except health / pair / cookie clear).
+        </li>
+        <li>
+          <strong>Sidecar</strong> — separate Bearer (<code>sidecar.token</code>),
+          loopback-only unless overridden.
+        </li>
+        <li>
+          <strong>Danger</strong> — never set <code>localhost_open = true</code> behind
+          Tailscale/tsnet (peers can look like <code>127.0.0.1</code>). Non-loopback
+          <code>PA_HOST</code> needs <code>PA_ALLOW_REMOTE_BIND=1</code>.
+        </li>
+      </ul>
+      <div class="callout warn">
+        Treat plugins with <code>ui.shell_module</code> as fully trusted code in the PA
+        origin (same-origin <code>import()</code>). Prefer iframe plugins for untrusted UI.
+        Full trust boundaries and proxy rules:
+        <a href="SECURITY.md"><code>docs/SECURITY.md</code></a>.
+      </div>
+    </section>
+
+    <section id="memory">
+      <h2>Memory &amp; turns</h2>
+      <p>No FTS / embeddings. Curated text only:</p>
+      <ul>
+        <li><strong>Profile</strong> — living summary / prefs</li>
+        <li><strong>Project cards</strong> — per-project summary</li>
+        <li><strong>Digests</strong> — post-turn notes with pointers to sessions / agent ids</li>
+      </ul>
+      <p>
+        Turns inject a memory pack. Deep dive uses session tools / “Open agent
+        session,” not a search index. Boot reconciles stale turns: open turns with a
+        stored agent resume id (<code>harness_agent_id</code> in SQLite — the
+        provider-neutral handle — or <code>pending-resume.json</code>) are
+        <em>resumed</em>, not timed out.
+      </p>
+      <h3>Audit log</h3>
+      <p>
+        Alongside chat and memory, PA keeps a gzip-compressed audit log in the
+        same database: every agent event verbatim and every tool call with its
+        full arguments and output. It is stored separately from chat history,
+        kept forever by default, and the Host dashboard shows how much space it
+        uses. Export it only from the machine itself (local endpoint,
+        device-token protected); truncating it never affects the app — back up
+        or clear it whenever you like.
+      </p>
+      <h3>Editing the live shell</h3>
+      <p>
+        pa-server serves <code>web/</code> from the checkout. Keep modules importable
+        at every save; bump <code>web/sw.js</code> <code>SHELL_CACHE</code> when
+        cached assets change; verify with Node ESM imports before
+        <code>ensure-pa-server.sh --restart</code>.
+      </p>
+    </section>
+
+    <section id="plugins">
+      <h2>Plugins</h2>
+      <p>
+        Each plugin directory needs <code>plugin.toml</code> (<code>api_version = 1</code>)
+        and usually <code>web/</code>. Discovery:
+        <code>~/.config/pa/config.toml</code> <code>plugins_dirs</code> or
+        <code>PA_PLUGINS_DIRS</code> (colon-separated).
+      </p>
+      <ul>
+        <li>UI at <code>/plugin/&lt;id&gt;/…</code>; plugin state under
+          <code>~/.local/state/pa/plugins/&lt;id&gt;/</code>.</li>
+        <li><code>backend.kind = "static"</code> serves the plugin’s web tree (optional
+          absolute <code>static_root</code> under <code>$HOME</code>, validated at
+          discover).</li>
+        <li><code>backend.kind = "http"</code> reverse-proxies an upstream URL
+          (<code>allow_private = true</code> required for LAN/loopback; GET-only;
+          no redirect follow).</li>
+        <li><code>ui.shell_module</code> / <code>ui.style</code> — in-shell mount via
+          <code>feature-plugins.mjs</code> (trusted same-origin code).</li>
+        <li><code>backend.api_prefixes</code> — pa-server proxies matching
+          <code>/api/&lt;prefix&gt;/*</code> to plugin-api.</li>
+        <li><code>agent.default_cwd</code> is validated at discover (same sensitive-path
+          rules as project cwds).</li>
+        <li>Projects UI lives only under the PA plugin — feature plugins must not expose a
+          Projects catalog.</li>
+        <li>After shell/CSP/proxy edits with plugins installed, run
+          <code>./scripts/plugin-smoke.sh</code> (local-only, gitignored — copy
+          <code>scripts/plugin-smoke.sh.example</code> and adapt it to your plugins).
+          It checks <code>/api/plugins</code>, a plugin's <code>/plugin/&lt;id&gt;/</code>,
+          and one proxied plugin API with a paired <code>device.token</code>.</li>
+      </ul>
+      <p>Full contract: <a href="./plugins.md">docs/plugins.md</a>. Trust model:
+        <a href="./SECURITY.md">docs/SECURITY.md</a>.</p>
+      <div class="callout">
+        <strong>Contributor tip:</strong> new plugins belong in a plugins repo, not under
+        <code>pa-core</code>. Declare <code>shell_module</code> / <code>api_prefixes</code>
+        instead of editing core route tables.
+      </div>
+    </section>
+
+    <section id="voice">
+      <h2>Voice</h2>
+      <p>
+        Mic capture lives in the shell (<code>web/js/voice.mjs</code>). Audio posts to
+        <code>POST /api/sessions/{id}/voice</code> on pa-server, which currently
+        forwards to plugin-api <code>/api/transcribe</code>, which runs
+        <code>voice-stt</code> against a local GGUF model.
+      </p>
+      <p>
+        Config: <code>voice_enabled = true|false</code> in
+        <code>config.toml</code>. Without plugin-api + model install, disable voice or
+        expect transcription to fail — core alone is not a full STT stack today.
+      </p>
+    </section>
+
+    <section id="config">
+      <h2>Config &amp; state</h2>
+      <table>
+        <thead>
+          <tr><th>What</th><th>Where</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Config</td>
+            <td><code>~/.config/pa/config.toml</code> — see <code>config.example.toml</code></td>
+          </tr>
+          <tr>
+            <td>Runtime state</td>
+            <td><code>~/.local/state/pa/</code> (SQLite, tokens, uploads, logs) — never commit</td>
+          </tr>
+          <tr>
+            <td>Plugins</td>
+            <td>Sibling dirs; defaults <code>~/repos/pa-plugins-{private,public}</code></td>
+          </tr>
+          <tr>
+            <td>Local agent notes</td>
+            <td><code>AGENTS.local.md</code> (gitignored) for machine-specific paths</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="run">
+      <h2>Quick start</h2>
+      <pre># 1. Agent sidecar
+cd agent-sidecar && npm install && npm start
+
+# 2. Core (another terminal)
+cargo run -p pa-server
+
+# 3. Open + pair (required)
+#    http://127.0.0.1:8788
+#    http://127.0.0.1:8788/pair
+
+# Optional: systemd-managed stack from this checkout
+./scripts/ensure-pa-server.sh
+./scripts/ensure-pa-server.sh --restart
+
+# After shell / CSP / proxy / auth changes (when plugins are installed):
+# local-only, gitignored — copy scripts/plugin-smoke.sh.example first
+./scripts/plugin-smoke.sh</pre>
+      <p>
+        Default agent provider is <strong>pi</strong> (Cursor is the sticky fallback).
+        When Cursor runs, model default is <strong>auto</strong> unless the user asks
+        for a named model in that session. Product NL goes through the sidecar —
+        never shell out to <code>grok</code> / <code>agent</code> CLIs for chat turns.
+      </p>
+      <p>
+        Optional desktop setup: build PA Host (<code>host/</code>), copy the agent
+        instruction into your coding agent, then <strong>Check status</strong> on the
+        setup screen for QR / pair URL.
+      </p>
+    </section>
+
+    <section id="out">
+      <h2>Out of scope</h2>
+      <ul>
+        <li>
+          <strong>Personal plugins &amp; plugin-api</strong> — live in sibling repositories.
+          Core should stay usable with zero plugins; rich tiles and voice need those
+          companions.
+        </li>
+        <li>
+          <strong>Operator runbook noise</strong> — machine-specific paths, legacy
+          archive warnings, and personal timer names belong in
+          <code>AGENTS.local.md</code>, not the public README.
+        </li>
+      </ul>
+    </section>
+
+    <footer>
+      Generated for open-source onboarding. Plugin details:
+      <a href="./plugins.md">plugins.md</a> · Repo root:
+      <a href="../README.md">README.md</a>
+    </footer>
+  </div>
+</body>
+</html>

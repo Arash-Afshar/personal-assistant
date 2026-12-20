@@ -1,0 +1,7 @@
+frontend/
+resources/pa-core.zip
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+.DS_Store
+*.log

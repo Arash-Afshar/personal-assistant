@@ -1,0 +1,21 @@
+{
+  "name": "pa-host",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "PA Host — installer and lifecycle app for PA Core",
+  "scripts": {
+    "tauri": "tauri",
+    "sync-ui": "./scripts/sync-ui.sh",
+    "pack-core": "./scripts/pack-core.sh",
+    "dev": "npm run sync-ui && env WEBKIT_DISABLE_DMABUF_RENDERER=1 GDK_BACKEND=x11 tauri dev",
+    "dev:wayland": "npm run sync-ui && env WEBKIT_DISABLE_DMABUF_RENDERER=1 tauri dev",
+    "build": "npm run pack-core && npm run sync-ui && tauri build",
+    "build:linux": "./scripts/build-linux.sh",
+    "build:macos": "./scripts/build-macos.sh",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

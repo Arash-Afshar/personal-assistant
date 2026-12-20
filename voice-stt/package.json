@@ -1,0 +1,22 @@
+{
+  "name": "pa-voice-stt",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local on-device STT for PA (transcribe.cpp / same stack as t3code)",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "pa-transcribe": "./cli.mjs"
+  },
+  "scripts": {
+    "transcribe": "node ./cli.mjs"
+  },
+  "dependencies": {
+    "transcribe-cpp": "0.4.1"
+  },
+  "allowScripts": {
+    "koffi@3.3.8": true
+  }
+}
