@@ -155,7 +155,7 @@ pub fn status(public_url: String) -> ServiceStatus {
 
     #[cfg(target_os = "macos")]
     {
-        for kind in ["server", "sidecar"] {
+        for kind in ["server", "sidecar", "tsnet"] {
             let label = plist_label(kind);
             let output = Command::new("launchctl")
                 .args(["print", &format!("gui/{}/{}", users_uid(), label)])
@@ -261,6 +261,20 @@ pub fn start_or_restart(install_dir: &Path, force_restart: bool) -> Result<Strin
                 String::from_utf8_lossy(&build.stderr)
             ));
         }
+        // Build pa-tsnet if needed (phone HTTPS); needs Go >= 1.27 (tsnet/go.mod).
+        // A prebuilt binary from pack-core.sh is reused as-is.
+        let tsnet_bin = install_dir.join("target/release/pa-tsnet");
+        if !tsnet_bin.is_file() && which_bin("go").is_some() {
+            let build = Command::new("go")
+                .args(["build", "-o", &tsnet_bin.display().to_string(), "."])
+                .current_dir(install_dir.join("tsnet"))
+                .output();
+            match build {
+                Ok(b) if b.status.success() => {}
+                Ok(b) => eprintln!("pa-tsnet build failed (Go >= 1.27 required): {}", String::from_utf8_lossy(&b.stderr)),
+                Err(e) => eprintln!("pa-tsnet build failed: {e}"),
+            }
+        }
         // npm install sidecar once
         let sidecar = install_dir.join("agent-sidecar");
         if sidecar.join("package.json").exists() {
@@ -269,7 +283,11 @@ pub fn start_or_restart(install_dir: &Path, force_restart: bool) -> Result<Strin
                 .current_dir(&sidecar)
                 .output();
         }
-        for kind in ["sidecar", "server"] {
+        for kind in ["sidecar", "server", "tsnet"] {
+            // tsnet plist is only written when a pa-tsnet binary exists.
+            if !plist_path(kind).is_file() {
+                continue;
+            }
             let label = plist_label(kind);
             let _ = Command::new("launchctl")
                 .args(["bootout", &format!("gui/{}", users_uid()), &label])
@@ -380,6 +398,36 @@ fn install_macos_launch_agents(install_dir: &Path) -> Result<(), String> {
 
     fs::write(plist_path("server"), server_plist).map_err(|e| e.to_string())?;
     fs::write(plist_path("sidecar"), sidecar_plist).map_err(|e| e.to_string())?;
+    // pa-tsnet: phone HTTPS over the tailnet. Only when a binary is available
+    // (prebuilt from pack-core.sh, or built in start_or_restart).
+    if install_dir.join("target/release/pa-tsnet").is_file() {
+        let tsnet_plist = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>{label}</string>
+  <key>ProgramArguments</key><array>
+    <string>{bin}</string>
+  </array>
+  <key>WorkingDirectory</key><string>{cwd}</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>EnvironmentVariables</key><dict>
+    <key>PA_TSNET_TARGET</key><string>http://127.0.0.1:8788</string>
+    <key>PA_TSNET_CONTROL</key><string>127.0.0.1:8793</string>
+    <key>PA_TSNET_STATE_DIR</key><string>{log}/tsnet</string>
+  </dict>
+  <key>StandardOutPath</key><string>{log}/pa-tsnet.out.log</string>
+  <key>StandardErrorPath</key><string>{log}/pa-tsnet.err.log</string>
+</dict></plist>
+"#,
+            label = plist_label("tsnet"),
+            bin = install_dir.join("target/release/pa-tsnet").display(),
+            cwd = install_dir.display(),
+            log = state.display(),
+        );
+        fs::write(plist_path("tsnet"), tsnet_plist).map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
@@ -430,7 +478,7 @@ pub fn uninstall(cfg: &HostConfig) -> Result<HostConfig, String> {
 
     #[cfg(target_os = "macos")]
     {
-        for kind in ["server", "sidecar"] {
+        for kind in ["server", "sidecar", "tsnet"] {
             let label = plist_label(kind);
             let _ = Command::new("launchctl")
                 .args(["bootout", &format!("gui/{}", users_uid()), &label])

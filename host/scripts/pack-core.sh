@@ -8,8 +8,11 @@ OUT="$HOST/resources/pa-core.zip"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-if [[ "$(basename "$CORE")" != "pa-core" ]]; then
-  echo "REFUSED: expected host/ to live inside pa-core (got $CORE)" >&2
+# The checkout folder may be named anything (e.g. `personal-assistant`,
+# the clone dir the user picked) — only require it to look like PA Core.
+# The zip still uses a top-level `pa-core/` entry, which install.rs strips.
+if [[ ! -f "$CORE/Cargo.toml" || ! -d "$CORE/web" || ! -d "$CORE/agent-sidecar" || ! -f "$CORE/tsnet/main.go" ]]; then
+  echo "REFUSED: $CORE does not look like a PA Core checkout (need Cargo.toml, web/, agent-sidecar/, tsnet/main.go)" >&2
   exit 1
 fi
 
@@ -19,9 +22,15 @@ if [[ "${SKIP_SERVER_BUILD:-0}" != "1" ]]; then
   echo "Building pa-server (release) for bundle…"
   ( cd "$CORE" && cargo build --release -p pa-server )
   if command -v go >/dev/null 2>&1 && [[ -f "$CORE/tsnet/main.go" ]]; then
-    echo "Building pa-tsnet for bundle…"
-    mkdir -p "$CORE/target/release"
-    ( cd "$CORE/tsnet" && go build -o "$CORE/target/release/pa-tsnet" . )
+    # tsnet/go.mod pins a recent Go; an older toolchain fails with a confusing
+    # error, so say exactly what is needed before trying.
+    if ! go version | grep -Eq 'go1\.(2[7-9]|[3-9][0-9])\.'; then
+      echo "WARNING: go $(go version | awk '{print $3}') is older than the go 1.27 required by tsnet/go.mod — skipping pa-tsnet (install Go >= 1.27, then re-run)" >&2
+    else
+      echo "Building pa-tsnet for bundle…"
+      mkdir -p "$CORE/target/release"
+      ( cd "$CORE/tsnet" && go build -o "$CORE/target/release/pa-tsnet" . )
+    fi
   else
     echo "WARNING: Go missing or no tsnet/ — bundle will build pa-tsnet on first ensure" >&2
   fi

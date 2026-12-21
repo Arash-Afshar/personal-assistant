@@ -122,9 +122,12 @@ From the install root (contains `Cargo.toml`, `web/`,
 ./scripts/ensure-pa-server.sh
 ```
 
-This builds and starts user systemd units: `pa-core-server`,
+On Linux this builds and starts user systemd units: `pa-core-server`,
 `pa-core-agent-sidecar`, `pa-plugin-api` (if present), and
-`pa-core-tsnet`. Read the output; fix failures before continuing.
+`pa-core-tsnet`. On macOS the same script delegates to
+`scripts/install-macos-launch-agents.sh` (LaunchAgents for server,
+sidecar, tsnet, and plugin-api if present). Read the output; fix
+failures before continuing.
 The architecture, ports, and docs live in `docs/onboarding.html`,
 `docs/SECURITY.md`, and `docs/plugins.md` in the install tree.
 
@@ -150,7 +153,18 @@ plugins_dirs = [
 ```
 
 Point `web_dir` at the real install directory. Set `voice_enabled =
-true` only if the user wants local voice (make sure to ask the user if they want it).
+true` only if the user wants local voice (make sure to ask the user if they want it) **and**
+plugin-api is installed and running: mic transcription is forwarded to
+the sibling `plugin-api` (`/api/transcribe`), which lives in the
+plugins repo, not this one. To enable voice: clone
+`pa-plugins-private` (or wherever the user keeps plugins), build/start
+`plugin-api` (the ensure script picks it up once
+`$PA_PLUGINS_PRIVATE/plugin-api/pa-plugin-api.service` exists; on macOS,
+`install-macos-launch-agents.sh` does the same), install `ffmpeg` +
+`voice-stt` dependencies, and fetch the Parakeet GGUF model. Verify
+`curl -s http://127.0.0.1:8788/api/health` reports `"voiceReady": true`
+— if it is `false` the mic is disabled in the shell, so either finish
+the plugin-api install or set `voice_enabled = false`.
 `localhost_open` must stay `false` for remote access — remote HTTPS comes from pa-tsnet, not
 from opening the loopback port.
 
@@ -221,6 +235,11 @@ should show the QR code and pair URL. Tell the user to scan the QR
 with their phone camera (Tailscale app signed in first), then open the
 pair URL on the host only — never fetch `/pair` over Tailscale.
 Next, guide the users into adding the PA into a PWA app on their phone.
+On iPhone the Home Screen PWA has its own storage, so if pairing was
+done in Safari/Chrome (e.g. from a Camera QR scan) the installed PWA
+may still ask to pair — enter the pair code **inside the Home Screen
+PWA** (the HttpOnly cookie usually carries over, but the second pair
+step is expected on some iOS versions).
 
 
 ## Security reminders

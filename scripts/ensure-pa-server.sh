@@ -47,9 +47,21 @@ if ! looks_like_pa_core "$ROOT"; then
   echo "REFUSED: $ROOT does not look like a PA Core install (need Cargo.toml, web/, agent-sidecar/)." >&2
   exit 1
 fi
+# Voice needs plugin-api (/api/transcribe); flag the mismatch loudly instead
+# of silently starting a stack whose mic can never transcribe.
+if grep -Eq '^\s*voice_enabled\s*=\s*true' "${PA_CONFIG:-$HOME/.config/pa/config.toml}" 2>/dev/null \
+   && [[ ! -f "$PLUGINS_PRIVATE/plugin-api/pa-plugin-api.service" ]]; then
+  echo "WARNING: voice_enabled = true but no plugin-api at $PLUGIN_API_ROOT — mic transcription will fail." >&2
+  echo "  Install plugin-api (see README step 3) or set voice_enabled = false." >&2
+fi
 if [[ -e "$HOME/repos/pa" && ! -L "$HOME/repos/pa" ]]; then
   echo "WARNING: $HOME/repos/pa exists (legacy). This ensure uses ROOT=$ROOT" >&2
 fi
+# macOS has no systemd user session — use LaunchAgents instead.
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  exec bash "$ROOT/scripts/install-macos-launch-agents.sh" "$@"
+fi
+
 echo "Ensuring PA from $ROOT" >&2
 mkdir -p "$STATE"
 # Shared secret for pa-server ↔ agent-sidecar (/v1 requires Bearer).
@@ -155,6 +167,11 @@ build_tsnet() {
   fi
   if ! command -v go >/dev/null 2>&1; then
     echo "WARNING: Go not found — cannot build pa-tsnet (phone HTTPS needs it)" >&2
+    return 0
+  fi
+  # tsnet/go.mod pins Go 1.27.4; an older toolchain fails confusingly.
+  if ! go version | grep -Eq 'go1\.(2[7-9]|[3-9][0-9])\.'; then
+    echo "WARNING: go $(go version | awk '{print $3}') is older than go 1.27 required by tsnet/go.mod — skipping pa-tsnet; install Go >= 1.27" >&2
     return 0
   fi
   mkdir -p "$ROOT/target/release"
