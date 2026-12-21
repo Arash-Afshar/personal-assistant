@@ -49,7 +49,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/sessions/{id}/events", get(session_events))
         .route("/api/sessions/{id}/agent", get(session_agent))
         .route("/api/sessions/{id}/cancel", post(cancel_session))
-        .route("/api/transcribe", any(plugin_api_proxy))
+        .route("/api/transcribe", post(transcribe))
+        .route("/api/voice/status", get(voice_status))
         .route("/api/memory", get(get_memory))
         .route("/api/memory/profile", put(put_profile))
         .route("/api/audit/stats", get(audit_stats))
@@ -85,6 +86,7 @@ fn is_reserved_api_prefix(prefix: &str) -> bool {
             | "pair"
             | "auth"
             | "transcribe"
+            | "voice"
     )
 }
 
@@ -814,18 +816,6 @@ fn format_from_content_type(ct: &str) -> Option<String> {
     None
 }
 
-fn content_type_for_format(format: &str) -> &'static str {
-    match format {
-        "webm" => "audio/webm",
-        "ogg" | "oga" | "opus" => "audio/ogg",
-        "m4a" | "mp4" | "aac" => "audio/mp4",
-        "mp3" | "mpeg" => "audio/mpeg",
-        "wav" => "audio/wav",
-        "caf" => "audio/x-caf",
-        _ => "application/octet-stream",
-    }
-}
-
 /// Accept raw audio bytes (preferred) or legacy `{ audio: base64, format }`.
 async fn read_voice_audio(
     headers: &axum::http::HeaderMap,
@@ -874,68 +864,54 @@ async fn read_voice_audio(
     Ok((audio, format))
 }
 
+fn require_voice_enabled(state: &AppState) -> Result<(), ApiError> {
+    if state.config.voice_enabled {
+        Ok(())
+    } else {
+        Err(ApiError::bad(
+            "Voice is disabled. Set voice_enabled = true in ~/.config/pa/config.toml.",
+        ))
+    }
+}
+
+async fn voice_status(State(state): State<AppState>) -> Json<Value> {
+    let status = crate::voice::status(&state.config.state_dir);
+    Json(json!({
+        "voiceEnabled": state.config.voice_enabled,
+        "cli": status.cli,
+        "ffmpeg": status.ffmpeg,
+        "model": status.model,
+        "ready": status.ready,
+        "modelPath": crate::voice::model_path(&state.config.state_dir),
+    }))
+}
+
+async fn transcribe(
+    State(state): State<AppState>,
+    Query(query): Query<VoiceQuery>,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<Json<Value>, ApiError> {
+    require_voice_enabled(&state)?;
+    let (audio, format) = read_voice_audio(&headers, &query, body).await?;
+    let text = crate::voice::transcribe_audio(&state.config.state_dir, &audio, &format).await?;
+    Ok(Json(json!({ "text": text })))
+}
+
 async fn session_voice(
     State(state): State<AppState>,
     Path(id): Path<String>,
     Query(query): Query<VoiceQuery>,
     req: Request,
 ) -> Result<Json<Value>, ApiError> {
-    if !state.config.voice_enabled {
-        return Err(ApiError::bad(
-            "Voice is disabled. Set voice_enabled = true in ~/.config/pa/config.toml (PA shell reflects the same flag; PA Host is optional).",
-        ));
-    }
+    require_voice_enabled(&state)?;
     let _ = state.store.get_session(&id)?;
     let headers = req.headers().clone();
     let body = axum::body::to_bytes(req.into_body(), VOICE_BODY_LIMIT)
         .await
         .map_err(|_| ApiError::payload_too_large("voice recording is too large"))?;
     let (audio, format) = read_voice_audio(&headers, &query, body).await?;
-
-    // Same no-follow client as plugin proxies — do not chase redirects with audio.
-    let client = crate::proxy::upstream_proxy_client();
-    let url = format!(
-        "{}/api/transcribe?format={}",
-        state.config.plugin_api_url.trim_end_matches('/'),
-        urlencoding_format(&format),
-    );
-    let upstream = client
-        .post(url)
-        .header(header::CONTENT_TYPE, content_type_for_format(&format))
-        .body(audio)
-        .send()
-        .await
-        .map_err(|e| {
-            ApiError::bad_gateway(format!(
-                "voice transcription unavailable: plugin-api at {} did not respond ({e}). \
-                 Voice needs plugin-api running (see scripts/ensure-pa-server.sh / PA Host); \
-                 set voice_enabled = false until it is installed.",
-                state.config.plugin_api_url
-            ))
-        })?;
-    let status = upstream.status();
-    if status.is_redirection() {
-        return Err(ApiError::bad(
-            "transcription upstream returned a redirect; refusing to follow",
-        ));
-    }
-    let val: Value = upstream.json().await.unwrap_or(Value::Null);
-    if !status.is_success() {
-        return Err(ApiError::bad(
-            val.get("error")
-                .and_then(|e| e.as_str())
-                .unwrap_or("transcription failed"),
-        ));
-    }
-    let text = val
-        .get("text")
-        .and_then(|t| t.as_str())
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    if text.is_empty() {
-        return Err(ApiError::bad("No speech detected"));
-    }
+    let text = crate::voice::transcribe_audio(&state.config.state_dir, &audio, &format).await?;
     Ok(Json(json!({
         "ok": true,
         "text": text,

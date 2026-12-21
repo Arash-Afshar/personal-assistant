@@ -257,7 +257,7 @@ export function composerHtml({
   transcribing = false,
   stopping = false,
   attachments = [],
-  /** false when voice_enabled is off or plugin-api is unreachable. */
+  /** false when voice_enabled is off or the voice model/deps are not installed. */
   voiceReady = true,
 } = {}) {
   const voiceBusy = sending || transcribing;

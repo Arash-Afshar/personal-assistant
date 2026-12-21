@@ -15,9 +15,10 @@ plugin_api_url = "http://127.0.0.1:8792"
 # grant the whole tailnet unauthenticated API access.
 localhost_open = false
 # default_agent = "pi"   # provider for new sessions: "pi" | "claude" | "codex" | "cursor"
-# Voice / mic transcription via plugin-api (/api/transcribe) + voice-stt +
-# Parakeet model. Only true when plugin-api is installed and running;
-# otherwise set false (health reports voiceReady=false and the mic is disabled).
+# Voice / mic transcription is in core (pa-server -> voice-stt + Parakeet
+# model). The model/deps are opt-in: run ./scripts/install-voice.sh once
+# (or enable voice in PA Host). Without them health reports
+# voiceReady=false and the mic is disabled; set false to hide it entirely.
 voice_enabled = true
 # plugins_dirs = [
 #   "/home/YOU/repos/pa-plugins-private",             # default: ~/repos/pa-plugins-private

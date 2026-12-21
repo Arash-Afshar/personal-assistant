@@ -13,6 +13,10 @@ pub const MODEL_DOWNLOAD_URL: &str = concat!(
 );
 /// Approximate download size shown in the UI (~730 MB).
 pub const MODEL_SIZE_HINT: &str = "~730 MB";
+/// Pinned LFS SHA-256 from the HF repo metadata (api/models/<repo>/tree/main).
+pub const MODEL_SHA256: &str =
+    "4b50b6dd862bf6e346929aaf4f5eaacec003bfa3f56462d6c874b41ef2f38795";
+pub const MODEL_SIZE: u64 = 731_357_568;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -186,7 +190,51 @@ fn copy_file(src: &Path, dest: &Path) -> Result<(), String> {
         }
         to.sync_all().ok();
     }
+    // Same pinned-hash control as downloads: a local source whose bytes
+    // don't match (different quantization, corruption) must not be
+    // installed under the expected name.
+    if let Err(e) = verify_model_file(&tmp) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("local model source failed verification: {e}"));
+    }
     fs::rename(&tmp, dest).map_err(|e| format!("finalize model: {e}"))?;
+    Ok(())
+}
+
+/// Verify size + pinned SHA-256 of a candidate model file. Caller removes
+/// the file on error; this only checks.
+fn verify_model_file(path: &Path) -> Result<(), String> {
+    let meta = fs::metadata(path).map_err(|e| format!("model file: {e}"))?;
+    if meta.len() != MODEL_SIZE {
+        return Err(format!(
+            "model size {} != expected {} bytes",
+            meta.len(),
+            MODEL_SIZE
+        ));
+    }
+    let Some(hasher) = ["sha256sum", "shasum"]
+        .into_iter()
+        .find(|b| which(b).is_some())
+    else {
+        return Err("no sha256sum/shasum found — refusing unverified model".into());
+    };
+    let args: Vec<&str> = if hasher == "shasum" {
+        vec!["-a", "256", path.to_str().unwrap_or("")]
+    } else {
+        vec![path.to_str().unwrap_or("")]
+    };
+    let out = Command::new(hasher)
+        .args(&args)
+        .output()
+        .map_err(|e| format!("hash model: {e}"))?;
+    let digest = String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_string();
+    if !out.status.success() || digest != MODEL_SHA256 {
+        return Err(format!("SHA-256 mismatch ({digest} != {MODEL_SHA256})"));
+    }
     Ok(())
 }
 
@@ -213,10 +261,9 @@ fn download_model(dest: &Path) -> Result<(), String> {
             status.code()
         ));
     }
-    let meta = fs::metadata(&tmp).map_err(|e| format!("downloaded model: {e}"))?;
-    if meta.len() < 50_000_000 {
+    if let Err(e) = verify_model_file(&tmp) {
         let _ = fs::remove_file(&tmp);
-        return Err("downloaded model looks too small — try again".into());
+        return Err(format!("downloaded model failed verification: {e}"));
     }
     fs::rename(&tmp, dest).map_err(|e| format!("finalize model: {e}"))?;
     Ok(())
@@ -224,13 +271,29 @@ fn download_model(dest: &Path) -> Result<(), String> {
 
 fn npm_install(stt: &Path) -> Result<(), String> {
     let npm = which("npm").ok_or_else(|| "npm not found".to_string())?;
-    let status = Command::new(npm)
-        .args(["install", "--omit=dev"])
+    // Prefer `npm ci` (lockfile-authoritative, fails on drift) and run
+    // lifecycle scripts for koffi only — its native prebuild is the one
+    // dependency that needs one; everything else installs script-free.
+    let install = if stt.join("package-lock.json").is_file() {
+        vec!["ci", "--ignore-scripts", "--omit=dev"]
+    } else {
+        vec!["install", "--ignore-scripts", "--omit=dev"]
+    };
+    let status = Command::new(&npm)
+        .args(&install)
         .current_dir(stt)
         .status()
         .map_err(|e| format!("npm install: {e}"))?;
     if !status.success() {
         return Err(format!("npm install failed in {}", stt.display()));
+    }
+    let rebuild = Command::new(&npm)
+        .args(["rebuild", "koffi"])
+        .current_dir(stt)
+        .status()
+        .map_err(|e| format!("npm rebuild koffi: {e}"))?;
+    if !rebuild.success() {
+        return Err(format!("npm rebuild koffi failed in {}", stt.display()));
     }
     if !stt_package_ok(stt) {
         return Err("transcribe-cpp did not install correctly".into());

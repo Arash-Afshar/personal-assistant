@@ -167,9 +167,11 @@ pub async fn health(State(state): State<AppState>) -> Json<Value> {
         "sidecarDown": !sidecar,
         "voiceEnabled": state.config.voice_enabled,
         // `voiceEnabled` is only the config flag; transcription also needs
-        // plugin-api (/api/transcribe) reachable. Surface both so the shell /
-        // installer can tell "voice off" from "voice on but plugin-api down".
-        "voiceReady": state.config.voice_enabled && plugin_api,
+        // the voice-stt CLI, ffmpeg and the Parakeet model installed
+        // (opt-in: scripts/install-voice.sh / PA Host). Surface both so
+        // the shell can tell "voice off" from "voice on but not installed".
+        "voiceReady": state.config.voice_enabled
+            && crate::voice::status(&state.config.state_dir).ready,
     }))
 }
 

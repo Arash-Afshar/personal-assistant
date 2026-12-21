@@ -153,18 +153,16 @@ plugins_dirs = [
 ```
 
 Point `web_dir` at the real install directory. Set `voice_enabled =
-true` only if the user wants local voice (make sure to ask the user if they want it) **and**
-plugin-api is installed and running: mic transcription is forwarded to
-the sibling `plugin-api` (`/api/transcribe`), which lives in the
-plugins repo, not this one. To enable voice: clone
-`pa-plugins-private` (or wherever the user keeps plugins), build/start
-`plugin-api` (the ensure script picks it up once
-`$PA_PLUGINS_PRIVATE/plugin-api/pa-plugin-api.service` exists; on macOS,
-`install-macos-launch-agents.sh` does the same), install `ffmpeg` +
-`voice-stt` dependencies, and fetch the Parakeet GGUF model. Verify
-`curl -s http://127.0.0.1:8788/api/health` reports `"voiceReady": true`
-— if it is `false` the mic is disabled in the shell, so either finish
-the plugin-api install or set `voice_enabled = false`.
+true` only if the user wants local voice (make sure to ask the user if
+they want it). Voice transcription is in core: `pa-server` serves
+`POST /api/transcribe` and `/api/sessions/{id}/voice` by shelling out
+to the bundled `voice-stt` CLI. The heavy parts are opt-in — nothing
+is downloaded at install: run `./scripts/install-voice.sh` once to
+install `voice-stt` deps and fetch the ~730 MB Parakeet GGUF model
+(needs `ffmpeg` + Node ≥ 22; PA Host can do the same). Verify
+`curl -s http://127.0.0.1:8788/api/health` reports `"voiceReady":
+true` — if it is `false` the mic is disabled in the shell, so either
+run the installer or set `voice_enabled = false`.
 `localhost_open` must stay `false` for remote access — remote HTTPS comes from pa-tsnet, not
 from opening the loopback port.
 

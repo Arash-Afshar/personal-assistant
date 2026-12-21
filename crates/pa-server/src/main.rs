@@ -8,6 +8,7 @@ mod reconcile;
 mod routes;
 mod state;
 mod store;
+mod voice;
 
 use crate::config::Config;
 use crate::state::{ensure_device_token, load_accepted_tokens, AppState};

@@ -174,7 +174,7 @@ const state = {
   transcribing: false,
   /** From /api/health — false when local voice model was skipped at install. */
   voiceEnabled: true,
-  /** voiceEnabled && plugin-api reachable (transcription actually works). */
+  /** voiceEnabled && voice-stt CLI + ffmpeg + model installed (transcription works). */
   voiceReady: true,
   creatingSession: false,
   busy: false,
@@ -816,6 +816,11 @@ async function sendVoicePayload({ blob, format }) {
   const sessionId = state.screen.sessionId || state.session?.id;
   if (!sessionId || state.sending || state.transcribing) return;
   if (!blob) throw new Error("Could not read the recording.");
+  // Server caps voice uploads at ~110 MB (DefaultBodyLimit); fail fast
+  // client-side instead of streaming a huge file only to get a 413.
+  if (blob.size > 100 * 1024 * 1024) {
+    throw new Error("Voice file is too large — keep recordings under 100 MB.");
+  }
   const fmt = format || formatFromMimeOrName(blob.type);
   const pending = [...state.pendingAttachments];
   const draft = state.draft.trim();
@@ -879,7 +884,7 @@ async function toggleVoice() {
   if (!state.voiceReady) {
     setError(
       new Error(
-        "Voice is enabled but plugin-api (transcription) is not reachable. Install/start plugin-api, or set voice_enabled = false until it is. See README step 3.",
+        "Voice is enabled but not installed yet (needs the voice-stt CLI, ffmpeg and the Parakeet model). Run ./scripts/install-voice.sh, or set voice_enabled = false until then. See README.",
       ),
     );
     render();
