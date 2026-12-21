@@ -1,7 +1,7 @@
 /* PA core shell service worker — UI loadable offline.
  * API traffic is never cached here; plugins persist their own snapshots. */
 
-const SHELL_CACHE = "pa-shell-v62";
+const SHELL_CACHE = "pa-shell-v65";
 const SHELL_URLS = [
   "/",
   "/index.html",

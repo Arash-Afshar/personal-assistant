@@ -47,12 +47,13 @@ if ! looks_like_pa_core "$ROOT"; then
   echo "REFUSED: $ROOT does not look like a PA Core install (need Cargo.toml, web/, agent-sidecar/)." >&2
   exit 1
 fi
-# Voice needs plugin-api (/api/transcribe); flag the mismatch loudly instead
-# of silently starting a stack whose mic can never transcribe.
+# Voice transcription is in core, but the model / voice-stt deps are
+# opt-in. Flag it loudly instead of silently starting a stack whose mic
+# can never transcribe (health still reports voiceReady=false).
 if grep -Eq '^\s*voice_enabled\s*=\s*true' "${PA_CONFIG:-$HOME/.config/pa/config.toml}" 2>/dev/null \
-   && [[ ! -f "$PLUGINS_PRIVATE/plugin-api/pa-plugin-api.service" ]]; then
-  echo "WARNING: voice_enabled = true but no plugin-api at $PLUGIN_API_ROOT — mic transcription will fail." >&2
-  echo "  Install plugin-api (see README step 3) or set voice_enabled = false." >&2
+   && [[ ! -f "${PA_VOICE_MODEL:-$HOME/.local/state/pa/models/parakeet-unified-en-0.6b-Q8_0.gguf}" ]]; then
+  echo "WARNING: voice_enabled = true but the voice model is not installed — mic transcription will fail." >&2
+  echo "  Run ./scripts/install-voice.sh (opt-in, ~730 MB) or set voice_enabled = false." >&2
 fi
 if [[ -e "$HOME/repos/pa" && ! -L "$HOME/repos/pa" ]]; then
   echo "WARNING: $HOME/repos/pa exists (legacy). This ensure uses ROOT=$ROOT" >&2

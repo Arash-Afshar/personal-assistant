@@ -6,8 +6,6 @@ import {
   contentTypeForFormat,
   formatFromMimeOrName,
   preferredMimeType,
-  submitVoiceJob,
-  voiceJobNotice,
   voiceUploadInit,
   voiceUploadUrl,
 } from "../js/voice.mjs";
@@ -71,62 +69,6 @@ test("voiceUploadUrl and voiceUploadInit send raw audio", () => {
   assert.equal(init.headers["Content-Type"], "audio/webm");
   assert.equal(init.body, blob);
   assert.equal(contentTypeForFormat("m4a"), "audio/mp4");
-});
-
-test("voiceJobNotice maps plugin-api phases", () => {
-  assert.equal(voiceJobNotice("transcribing"), "Transcribing…");
-  assert.equal(voiceJobNotice("interpreting"), "Updating…");
-  assert.equal(voiceJobNotice("queued"), "Working…");
-});
-
-test("submitVoiceJob polls until done", async () => {
-  const blob = new Blob([new Uint8Array([1])], { type: "audio/webm" });
-  const calls = [];
-  const phases = [];
-  let polls = 0;
-  async function api(path, init) {
-    calls.push({ path, method: init?.method || "GET" });
-    if (String(path).startsWith("/api/todos/voice?") && init?.method === "POST") {
-      return { jobId: "abc", status: "queued", phase: "queued" };
-    }
-    polls += 1;
-    if (polls < 2) return { jobId: "abc", status: "running", phase: "transcribing" };
-    return {
-      jobId: "abc",
-      status: "done",
-      phase: "done",
-      tasks: [{ id: "1", title: "Call" }],
-      summary: "Added",
-      text: "call",
-    };
-  }
-
-  const body = await submitVoiceJob({
-    api,
-    uploadPath: "/api/todos/voice",
-    blob,
-    format: "webm",
-    pollMs: 10,
-    onProgress(phase) {
-      phases.push(phase);
-    },
-  });
-
-  assert.equal(body.summary, "Added");
-  assert.equal(body.tasks[0].title, "Call");
-  assert.equal(calls[0].method, "POST");
-  assert.equal(calls[1].path, "/api/todos/voice/abc");
-  assert.ok(phases.includes("queued"));
-  assert.ok(phases.includes("transcribing"));
-});
-
-test("submitVoiceJob accepts legacy sync responses", async () => {
-  const blob = new Blob([new Uint8Array([1])], { type: "audio/webm" });
-  async function api() {
-    return { tasks: [{ id: "1" }], text: "hi", summary: "ok" };
-  }
-  const body = await submitVoiceJob({ api, uploadPath: "/api/todos/voice", blob });
-  assert.equal(body.summary, "ok");
 });
 
 test("VoiceRecorder requests a screen wake lock before getUserMedia", async () => {

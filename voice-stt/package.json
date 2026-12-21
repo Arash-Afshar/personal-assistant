@@ -15,8 +15,5 @@
   },
   "dependencies": {
     "transcribe-cpp": "0.4.1"
-  },
-  "allowScripts": {
-    "koffi@3.3.8": true
   }
 }

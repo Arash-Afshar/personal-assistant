@@ -36,7 +36,7 @@ Access is deliberately tight:
 - `backend.kind = "http"` reverse-proxies an upstream app under `/plugin/<id>/`.
 - URLs are validated at **discover/load** and **again on each proxied request** for both the manifest base and the **fully built** upstream URL (`validate_backend_url`), including DNS resolution to block private/metadata targets unless `backend.allow_private = true`. Paths/queries containing `@` are rejected so userinfo smuggling cannot rewrite the host.
 - Metadata and cloud credential endpoints are always rejected.
-- The plugin reverse proxy (and voice `POST …/api/transcribe` hop to plugin-api) uses a reqwest client with **`redirect::Policy::none()`** — redirects are not followed, so a public upstream cannot bounce the proxy to link-local metadata or private IPs. Backends should not rely on HTTP redirects through PA.
+- The plugin reverse proxy uses a reqwest client with **`redirect::Policy::none()`** — redirects are not followed, so a public upstream cannot bounce the proxy to link-local metadata or private IPs. Backends should not rely on HTTP redirects through PA. (Voice `POST /api/transcribe` is handled locally by pa-server — no upstream hop.)
 - **Set-Cookie**, **Set-Cookie2**, **Clear-Site-Data**, **Location**, and **Refresh** from upstream are **stripped** (plugin HTTP backends and plugin-api proxy) so a plugin backend cannot plant cookies on the PA origin or bounce the browser via open redirects.
 - Plugin HTTP reverse-proxy under `/plugin/<id>/` is **GET-only** today (static-style asset fetch).
 

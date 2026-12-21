@@ -58,7 +58,7 @@ if [[ -f "$PLUGINS_PRIVATE/plugin-api/Cargo.toml" ]]; then
   echo "Building pa-plugin-api (release)…" >&2
   ( cd "$PLUGINS_PRIVATE/plugin-api" && env -u CARGO_TARGET_DIR cargo build -q --release --bin pa-plugin-api --target-dir "$PLUGINS_PRIVATE/plugin-api/target" )
 else
-  echo "NOTE: no plugin-api at $PLUGINS_PRIVATE/plugin-api — skipping (core works without it; voice needs it)" >&2
+  echo "NOTE: no plugin-api at $PLUGINS_PRIVATE/plugin-api — skipping (core works without it; voice is in core, see scripts/install-voice.sh)" >&2
 fi
 
 # Write plists via python3 (XML-escapes paths; macOS ships python3).

@@ -60,9 +60,12 @@ function wavToPcmF32(buf) {
   }
   if (dataOffset < 0) throw new Error("WAV missing data chunk");
   if (bits !== 16) throw new Error(`need 16-bit PCM WAV, got ${bits}-bit`);
-  const frames = Math.floor(dataSize / 2 / Math.max(channels, 1));
+  // Never trust the header's dataSize: clamp to bytes actually present so
+  // a crafted header cannot force a huge allocation (OOM) in the CLI.
+  const safeDataSize = Math.min(dataSize, Math.max(0, buf.length - dataOffset));
+  const frames = Math.floor(safeDataSize / 2 / Math.max(channels, 1));
   const out = new Float32Array(frames);
-  const view = new DataView(buf.buffer, buf.byteOffset + dataOffset, dataSize);
+  const view = new DataView(buf.buffer, buf.byteOffset + dataOffset, safeDataSize);
   for (let i = 0, o = 0; o < frames; i += channels, o++) {
     let sum = 0;
     for (let c = 0; c < channels; c++) {

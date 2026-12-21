@@ -35,7 +35,10 @@ fn default_agent() -> String {
 }
 
 fn default_voice_enabled() -> bool {
-    true
+    // Opt-in: voice needs the model + voice-stt deps installed, so a
+    // config file that omits the flag (or no config at all) leaves the
+    // mic off until the user explicitly enables it.
+    false
 }
 
 impl Default for Config {
@@ -54,7 +57,7 @@ impl Default for Config {
             sidecar_url: "http://127.0.0.1:8791".into(),
             plugin_api_url: "http://127.0.0.1:8792".into(),
             localhost_open: false,
-            voice_enabled: true,
+            voice_enabled: false,
             default_agent: "pi".to_string(),
         }
     }
