@@ -663,9 +663,28 @@ pub fn discover_plugins(dirs: &[PathBuf]) -> Result<Vec<DiscoveredPlugin>, Plugi
             let mut manifest = load_manifest(&manifest_path)?;
             if let Some(sr) = manifest.backend.static_root.clone() {
                 if !sr.trim().is_empty() {
-                    validate_static_root(&sr).map_err(|msg| {
-                        PluginError::Invalid(root.clone(), format!("static_root: {msg}"))
-                    })?;
+                    match validate_static_root(&sr) {
+                        Ok(_) => {}
+                        // A static_root that simply hasn't been built yet
+                        // (e.g. a landing page / app preview on another
+                        // branch) must not take the whole server down —
+                        // skip just this plugin and keep booting. Other
+                        // validation failures (outside $HOME, sensitive
+                        // dirs, '..') stay fatal.
+                        Err(msg) if msg.contains("is not a directory") => {
+                            eprintln!(
+                                "pa-plugin-api: skipping plugin at {}: static_root not built yet ({msg})",
+                                root.display()
+                            );
+                            continue;
+                        }
+                        Err(msg) => {
+                            return Err(PluginError::Invalid(
+                                root.clone(),
+                                format!("static_root: {msg}"),
+                            ));
+                        }
+                    }
                 } else {
                     manifest.backend.static_root = None;
                 }

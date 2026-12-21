@@ -166,6 +166,10 @@ pub async fn health(State(state): State<AppState>) -> Json<Value> {
         "pluginApi": plugin_api,
         "sidecarDown": !sidecar,
         "voiceEnabled": state.config.voice_enabled,
+        // `voiceEnabled` is only the config flag; transcription also needs
+        // plugin-api (/api/transcribe) reachable. Surface both so the shell /
+        // installer can tell "voice off" from "voice on but plugin-api down".
+        "voiceReady": state.config.voice_enabled && plugin_api,
     }))
 }
 

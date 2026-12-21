@@ -49,8 +49,10 @@ Auth: Grok Build browser sign-in with a paid subscription (`POST /v1/auth/cursor
 
 ## Provider fallback (Pi → Cursor)
 
-New PA sessions default to **Pi** (`pa-server` and sidecar `createSession`
-use `provider: "pi"` when unspecified). When Pi is not installed/available, or
+New PA sessions default to the configured `default_agent` in
+`~/.config/pa/config.toml` (`pa-server` passes it through; the sidecar
+resolves it the same way), falling back to **Pi** only when no
+`default_agent` is set. When Pi is not installed/available, or
 Pi fails with an account-level error (quota, billing, …) **before any
 assistant output has streamed**, the sidecar retries on the fallback provider
 (default **cursor** / Grok Build via `@cursor/sdk`). Fallback is **sticky per PA

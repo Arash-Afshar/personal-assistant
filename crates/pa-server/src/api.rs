@@ -170,6 +170,17 @@ pub struct CreateSession {
     model: Option<String>,
 }
 
+/// Provider for a new session: explicit client choice wins, otherwise the
+/// configured `default_agent` (never a hard-coded "pi" when the user
+/// picked e.g. Cursor at install time).
+fn new_session_provider(state: &AppState, explicit: Option<&str>) -> String {
+    explicit
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| state.config.default_agent.clone())
+}
+
 async fn create_session(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -178,7 +189,7 @@ async fn create_session(
     let session = state.store.create_session(
         &id,
         body.title.as_deref().unwrap_or("New chat"),
-        body.provider.as_deref().unwrap_or("pi"),
+        &new_session_provider(&state, body.provider.as_deref()),
         body.model.as_deref().unwrap_or("auto"),
     )?;
     Ok(Json(json!({ "session": session })))
@@ -199,7 +210,7 @@ async fn create_unfiled_session(
     let session = state.store.create_session(
         &project.id,
         body.title.as_deref().unwrap_or("New chat"),
-        body.provider.as_deref().unwrap_or("pi"),
+        &new_session_provider(&state, body.provider.as_deref()),
         body.model.as_deref().unwrap_or("auto"),
     )?;
     Ok((StatusCode::CREATED, Json(json!({ "session": session }))))
@@ -894,7 +905,14 @@ async fn session_voice(
         .body(audio)
         .send()
         .await
-        .map_err(|e| ApiError::bad(format!("transcribe failed: {e}")))?;
+        .map_err(|e| {
+            ApiError::bad_gateway(format!(
+                "voice transcription unavailable: plugin-api at {} did not respond ({e}). \
+                 Voice needs plugin-api running (see scripts/ensure-pa-server.sh / PA Host); \
+                 set voice_enabled = false until it is installed.",
+                state.config.plugin_api_url
+            ))
+        })?;
     let status = upstream.status();
     if status.is_redirection() {
         return Err(ApiError::bad(

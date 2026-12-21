@@ -1,11 +1,11 @@
 # Copy to ~/.config/pa/config.toml and adjust as needed.
-# Paths below use $HOME-style placeholders — replace with real absolute paths
-# (the server does not expand ~). Omit any key to keep the built-in default.
+# `~` / `~/...` in state_dir, web_dir, and plugins_dirs is expanded against
+# $HOME by pa-server. Omit any key to keep the built-in default.
 
 host = "127.0.0.1"
 port = 8788
-# state_dir = "/home/YOU/.local/state/pa"          # default: ~/.local/state/pa
-# web_dir = "/home/YOU/repos/pa-core/web"          # default: <repo>/web
+# state_dir = "~/.local/state/pa"                    # default: ~/.local/state/pa
+# web_dir = "~/repos/pa-core/web"                    # default: <repo>/web
 # Systemd sets PA_WEB_DIR to the checkout that owns the unit (overrides web_dir here).
 sidecar_url = "http://127.0.0.1:8791"
 plugin_api_url = "http://127.0.0.1:8792"
@@ -14,8 +14,10 @@ plugin_api_url = "http://127.0.0.1:8792"
 # via Tailscale Serve — Serve peers look like 127.0.0.1, so open mode would
 # grant the whole tailnet unauthenticated API access.
 localhost_open = false
-# default_agent = "pi"   # sidecar default; "cursor" for Grok Build fallback
-# Voice / mic transcription via local Parakeet model. Set false to disable the mic.
+# default_agent = "pi"   # provider for new sessions: "pi" | "claude" | "codex" | "cursor"
+# Voice / mic transcription via plugin-api (/api/transcribe) + voice-stt +
+# Parakeet model. Only true when plugin-api is installed and running;
+# otherwise set false (health reports voiceReady=false and the mic is disabled).
 voice_enabled = true
 # plugins_dirs = [
 #   "/home/YOU/repos/pa-plugins-private",             # default: ~/repos/pa-plugins-private
