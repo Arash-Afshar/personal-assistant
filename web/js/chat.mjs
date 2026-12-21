@@ -3,7 +3,7 @@
  * hidden "Open agent session" escape hatch.
  */
 
-import { api } from "./api.mjs";
+import { api, getToken } from "./api.mjs";
 import {
   formatWorkingElapsed,
   isMessageComplete,
@@ -170,7 +170,7 @@ function formatBytes(n) {
 }
 
 /** Download chips for agent-delivered files (`meta.files` / `files`). */
-function messageFilesHtml(message) {
+export function messageFilesHtml(message) {
   const files = message?.files ?? message?.meta?.files;
   if (!Array.isArray(files) || !files.length) return "";
   const chips = files.map((item) => {
@@ -257,6 +257,8 @@ export function composerHtml({
   transcribing = false,
   stopping = false,
   attachments = [],
+  /** false when voice_enabled is off or plugin-api is unreachable. */
+  voiceReady = true,
 } = {}) {
   const voiceBusy = sending || transcribing;
   if (recording || transcribing) {
@@ -292,7 +294,7 @@ export function composerHtml({
         >${escapeHtml(draft)}</textarea>
         <div class="composer-actions">
           <button class="composer-icon-btn" type="button" data-attach aria-label="Attach" ${voiceBusy || showStop || disabled ? "disabled" : ""}>${paperclipIcon()}</button>
-          <button class="composer-icon-btn" type="button" data-mic aria-label="Speak" ${voiceBusy || showStop || disabled ? "disabled" : ""}>${micIcon()}</button>
+          <button class="composer-icon-btn" type="button" data-mic aria-label="Speak" ${voiceBusy || showStop || disabled || !voiceReady ? "disabled" : ""}>${micIcon()}</button>
           ${primary}
         </div>
       </form>
@@ -321,8 +323,28 @@ function applySnapshot(body, { onMessages, onSession, setBusy }) {
   return Number.isFinite(seq) ? seq : 0;
 }
 
+/** Extract the `data:` payload from one blank-line-terminated SSE frame. */
+export function parseSseFrame(frame) {
+  return frame
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trimStart())
+    .join("\n");
+}
+
 /**
- * Live session feed: snapshot then sequenced SSE.
+ * Live session feed: snapshot then sequenced SSE over authenticated `fetch`
+ * streaming, not `EventSource`. EventSource cannot send
+ * `Authorization: Bearer`, so the phone feed depended on an HttpOnly cookie
+ * that iOS Home Screen PWAs do not reliably share from Safari/Chrome —
+ * snapshot calls (Bearer via localStorage) worked while the live feed
+ * looped on Reconnecting…. `fetch` sends the same Bearer token as the rest
+ * of the API, and `credentials: "same-origin"` keeps the cookie as a
+ * fallback. Reconnect = snapshot + resubscribe; disconnect does not
+ * cancel the turn.
+ */
+/**
+ * Live session feed: snapshot then sequenced SSE over authenticated fetch.
  * Reconnect = snapshot + resubscribe. Disconnect does not cancel the turn.
  */
 export function createChatLive({
@@ -333,10 +355,10 @@ export function createChatLive({
   onError,
   onSync,
   fetchJson = api,
-  eventSourceFactory = (url) => new EventSource(url),
+  eventStreamFactory = null,
 } = {}) {
   let closed = false;
-  let source = null;
+  let streamAbort = null;
   let reconnectTimer = 0;
   let reconnectMs = RECONNECT_MS;
   let busy = null;
@@ -402,14 +424,14 @@ export function createChatLive({
     setSync("live");
   }
 
-  function closeSource() {
-    if (!source) return;
+  function closeStream() {
+    if (!streamAbort) return;
     try {
-      source.close();
+      streamAbort.abort();
     } catch {
       // ignore
     }
-    source = null;
+    streamAbort = null;
   }
 
   function scheduleReconnect() {
@@ -422,38 +444,71 @@ export function createChatLive({
     reconnectMs = Math.min(reconnectMs * 1.6, RECONNECT_MAX_MS);
   }
 
-  function startSse() {
-    if (closed) return;
-    if (typeof EventSource === "undefined" && eventSourceFactory === undefined) {
-      scheduleReconnect();
-      return;
-    }
-    const url = `/api/sessions/${encodeURIComponent(sessionId)}/events?after=${encodeURIComponent(eventSeq)}`;
+  function handleFrame(data) {
     try {
-      source = eventSourceFactory(url);
+      const payload = JSON.parse(data);
+      const type = String(payload?.type || payload?.event || "").toLowerCase();
+      handleEventPayload(payload);
+      if (type !== "resync") markLive();
     } catch {
-      scheduleReconnect();
-      return;
+      // ignore malformed
     }
-    source.onopen = () => {
-      if (closed) return;
-      markLive();
-    };
-    source.onmessage = (event) => {
-      try {
-        const payload = JSON.parse(event.data);
-        const type = String(payload?.type || payload?.event || "").toLowerCase();
-        handleEventPayload(payload);
-        if (type !== "resync") markLive();
-      } catch {
-        // ignore malformed
+  }
+
+  async function startSse() {
+    if (closed) return;
+    const url = `/api/sessions/${encodeURIComponent(sessionId)}/events?after=${encodeURIComponent(eventSeq)}`;
+    const controller = new AbortController();
+    streamAbort = controller;
+    try {
+      if (eventStreamFactory) {
+        // Injected transport (tests): factory(url, { signal, onFrame, onOpen })
+        // must deliver each `data:` payload via onFrame and resolve when the
+        // stream ends; aborting `signal` ends it.
+        await eventStreamFactory(url, {
+          signal: controller.signal,
+          onOpen: () => { if (!closed) markLive(); },
+          onFrame: handleFrame,
+        });
+      } else {
+        // Real transport: authenticated fetch streaming, frame by frame.
+        const token = getToken();
+        const headers = {};
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch(url, {
+          headers,
+          credentials: "same-origin",
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (closed || controller.signal.aborted) return;
+        if (!res.ok || !res.body) throw new Error(`events stream failed (${res.status})`);
+        markLive();
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (closed) break;
+          buffer += decoder.decode(value, { stream: true });
+          let idx;
+          while ((idx = buffer.search(/\r?\n\r?\n/)) >= 0) {
+            const frame = buffer.slice(0, idx);
+            const sepLen = buffer.slice(idx, idx + 2) === "\r\n" ? 4 : 2;
+            buffer = buffer.slice(idx + sepLen);
+            const data = parseSseFrame(frame);
+            if (data) handleFrame(data);
+          }
+        }
       }
-    };
-    source.onerror = () => {
-      if (closed) return;
-      closeSource();
-      scheduleReconnect();
-    };
+    } catch (error) {
+      if (closed || controller.signal.aborted) return;
+      onError?.(error);
+    } finally {
+      if (streamAbort === controller) streamAbort = null;
+    }
+    if (!closed) scheduleReconnect();
   }
 
   async function snapshotAndConnect() {
@@ -464,8 +519,8 @@ export function createChatLive({
       if (closed) return;
       eventSeq = applySnapshot(body, { onMessages, onSession, setBusy });
       setSync("synchronizing");
-      closeSource();
-      startSse();
+      closeStream();
+      void startSse();
     } catch (error) {
       onError?.(error);
       scheduleReconnect();
@@ -490,7 +545,7 @@ export function createChatLive({
         clearTimeout(reconnectTimer);
         reconnectTimer = 0;
       }
-      closeSource();
+      closeStream();
     },
   };
 }

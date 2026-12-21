@@ -166,8 +166,11 @@ export function isAuthFailure(error) {
   return Number(error?.status) === 401;
 }
 
-/** Upgrade / refresh HttpOnly cookie when we still have a JS token. */
-export function ensureHttpOnlyCookie() {
+/** Upgrade / refresh HttpOnly cookie when we still have a JS token.
+ * Await this on boot: firing it in the background races the first
+ * cookie-authenticated request in the standalone PWA. */
+export async function ensureHttpOnlyCookie() {
   const token = getToken();
-  if (token) void issueHttpOnlyCookie(token);
+  if (token) return issueHttpOnlyCookie(token);
+  return false;
 }

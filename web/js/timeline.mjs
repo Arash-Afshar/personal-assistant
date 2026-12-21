@@ -57,7 +57,7 @@ export function messagesPollAfter(messages) {
 }
 
 /** Flatten markdown-ish thought into a single muted preview line (T3 liveThoughtLine). */
-function thoughtPreview(text, max = THOUGHT_PREVIEW_MAX) {
+export function thoughtPreview(text, max = THOUGHT_PREVIEW_MAX) {
   const flat = String(text || "")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/^[ \t]*(?:#{1,6}|[-*+]|\d+\.)[ \t]+/gm, "")
@@ -87,7 +87,7 @@ function toolBucket(title) {
 }
 
 /** One-sentence group label, T3 summarizeToolGroup style (simplified for PA titles). */
-function summarizeTools(tools) {
+export function summarizeTools(tools) {
   const list = (tools || []).filter(Boolean);
   if (!list.length) return "";
   if (list.length === 1) return itemTitle(list[0]);

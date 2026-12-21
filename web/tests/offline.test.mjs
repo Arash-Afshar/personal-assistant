@@ -3,7 +3,7 @@ import test from "node:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { clearOfflineShell, isOnline, onConnectivityChange } from "../js/offline.mjs";
+import { clearOfflineShell, isOnline, onConnectivityChange, retryUntil } from "../js/offline.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -30,6 +30,26 @@ test("onConnectivityChange wires online/offline listeners", () => {
   assert.deepEqual(seen, [true, false]);
   stop();
   assert.equal(listeners.size, 0);
+});
+
+test("retryUntil returns first success after transient failures", async () => {
+  let calls = 0;
+  const value = await retryUntil(async () => {
+    calls += 1;
+    if (calls < 3) throw new Error("not yet");
+    return "ok";
+  }, { attempts: 3, sleep: async () => {} });
+  assert.equal(value, "ok");
+  assert.equal(calls, 3);
+});
+
+test("retryUntil rethrows last error after exhausting attempts", async () => {
+  let calls = 0;
+  await assert.rejects(
+    retryUntil(async () => { calls += 1; throw new Error("down"); }, { attempts: 2, sleep: async () => {} }),
+    /down/,
+  );
+  assert.equal(calls, 2);
 });
 
 test("clearOfflineShell deletes caches and unregisters workers", async () => {

@@ -28,6 +28,24 @@ export async function registerServiceWorker(globals = globalThis) {
   }
 }
 
+/** Retry `fn` up to `attempts` times, waiting `delayMs(attempt)` between
+ * tries. Resolves with the first success; rethrows the last error. Used
+ * for bridge health checks on resume: iOS fires `online` / visibility
+ * before the tailnet link is actually usable, so a single failed probe
+ * must not be treated as "host is down". */
+export async function retryUntil(fn, { attempts = 3, delayMs = (attempt) => 600 * 2 ** attempt, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      return await fn(attempt);
+    } catch (error) {
+      lastError = error;
+      if (attempt + 1 < attempts) await sleep(delayMs(attempt));
+    }
+  }
+  throw lastError;
+}
+
 /** Drop shell caches + unregister SW (used by Hard refresh). */
 export async function clearOfflineShell(globals = globalThis) {
   try {

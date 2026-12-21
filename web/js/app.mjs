@@ -75,6 +75,7 @@ import {
   offlineBannerHtml,
   onConnectivityChange,
   registerServiceWorker,
+  retryUntil,
 } from "./offline.mjs";
 import { consumePairTokenFromLocation, resolveCredentials } from "./pairing.mjs";
 import { escapeHtml, when } from "./util.mjs";
@@ -173,6 +174,8 @@ const state = {
   transcribing: false,
   /** From /api/health — false when local voice model was skipped at install. */
   voiceEnabled: true,
+  /** voiceEnabled && plugin-api reachable (transcription actually works). */
+  voiceReady: true,
   creatingSession: false,
   busy: false,
   busyStartedAt: null,
@@ -272,20 +275,43 @@ function setError(error) {
   state.error = connectionErrorMessage(error);
 }
 
+let pingInFlight = false;
+
 async function pingBridge() {
+  // Single-flight: resume + `online` + boot can fire together.
+  if (pingInFlight) return;
+  pingInFlight = true;
   try {
-    const health = await api("/api/health");
+    // Retry before declaring the bridge down: on return from another app
+    // iOS fires `online` / visibility before the tailnet link is usable,
+    // so one failed probe is not "host is down" — keep showing the cached
+    // UI until every attempt fails. Auth failures are not retried.
+    const health = await retryUntil(async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        return await api("/api/health", { signal: controller.signal });
+      } finally {
+        clearTimeout(timeout);
+      }
+    }, { attempts: 3 });
     state.bridgeUnreachable = false;
     state.sidecarDown = health?.sidecar === false || health?.sidecarDown === true;
     if (typeof health?.voiceEnabled === "boolean") {
       state.voiceEnabled = health.voiceEnabled;
     }
+    // Older servers omit voiceReady; fall back to the config flag alone.
+    state.voiceReady = typeof health?.voiceReady === "boolean"
+      ? health.voiceReady
+      : state.voiceEnabled;
   } catch (error) {
     if (isAuthFailure(error)) {
       void clearAuth();
       state.configured = false;
     }
     state.bridgeUnreachable = true;
+  } finally {
+    pingInFlight = false;
   }
 }
 
@@ -850,6 +876,15 @@ async function toggleVoice() {
     render();
     return;
   }
+  if (!state.voiceReady) {
+    setError(
+      new Error(
+        "Voice is enabled but plugin-api (transcription) is not reachable. Install/start plugin-api, or set voice_enabled = false until it is. See README step 3.",
+      ),
+    );
+    render();
+    return;
+  }
   if (state.recording) {
     state.recording = false;
     render();
@@ -1390,6 +1425,7 @@ function chatScreen() {
         transcribing: state.transcribing,
         attachments: state.pendingAttachments,
         disabled: state.offline && state.bridgeUnreachable,
+        voiceReady: state.voiceReady,
       })}
     </div>
   `;
@@ -1702,6 +1738,33 @@ onConnectivityChange((online) => {
   else render();
 });
 
+// Returning from another app: iOS suspends the PWA (fetch streams die,
+// timers freeze), so nothing re-pings the bridge or reconnects the chat
+// feed on its own — the UI just sat on a stale "Bridge unreachable".
+// Re-probe (with retry) and, in chat, restart the live feed so it
+// re-snapshots and resubscribes on a fresh stream. Cached state is left
+// untouched while the probe runs.
+let resumeTimer = 0;
+function resumeFromBackground() {
+  if (resumeTimer) return;
+  resumeTimer = setTimeout(() => {
+    resumeTimer = 0;
+    void pingBridge().then(render);
+    if (state.screen.name === "chat" && state.screen.sessionId) {
+      startLive(state.screen.sessionId);
+    }
+  }, 250);
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") resumeFromBackground();
+  });
+  window.addEventListener?.("pageshow", (event) => {
+    // bfcache restore: timers/stream were frozen, treat like a return.
+    if (event.persisted) resumeFromBackground();
+  });
+}
+
 async function boot() {
   // Host QR: https://<magicdns>/#pair=<device-token> — pair without typing.
   // Camera often opens this in Safari; the Home Screen PWA may not share
@@ -1713,7 +1776,8 @@ async function boot() {
     state.configured = true;
   } else if (isConfigured()) {
     state.configured = true;
-    ensureHttpOnlyCookie();
+    // Await cookie issuance before any cookie-authenticated request.
+    await ensureHttpOnlyCookie();
   } else if (await restoreSessionFromCookie()) {
     state.configured = true;
   }

@@ -10,6 +10,7 @@ import {
   messageFilesHtml,
   messagesHtml,
   messagesPollAfter,
+  parseSseFrame,
   workingHtml,
 } from "../js/chat.mjs";
 import {
@@ -19,6 +20,22 @@ import {
   timelineHtml,
   turnStatusHtml,
 } from "../js/timeline.mjs";
+
+
+/** Hanging fake authenticated-stream factory: records calls, never ends
+ *  until the AbortSignal fires (mirrors a long-lived SSE fetch). */
+function hangingStreamFactory(calls) {
+  return (url, { signal, onOpen, onFrame }) => {
+    const call = { url, onOpen, onFrame, aborted: false };
+    calls.push(call);
+    return new Promise((_resolve, reject) => {
+      signal.addEventListener("abort", () => {
+        call.aborted = true;
+        reject(new DOMException("aborted", "AbortError"));
+      }, { once: true });
+    });
+  };
+}
 
 test("messagesPollAfter rewinds to include incomplete messages", () => {
   assert.equal(messagesPollAfter([{ id: 1, status: "done" }, { id: 2, status: "done" }]), 2);
@@ -255,16 +272,14 @@ test("busyFromSnapshot follows turn_state, not leftover working rows", () => {
   assert.equal(busyFromSnapshot({ session: { turn_state: "provider_running" } }), true);
 });
 
-test("createChatLive notifies idle busy on snapshot", async () => {
-  class FakeEventSource {
-    constructor() {
-      this.onmessage = null;
-      this.onerror = null;
-      this.onopen = null;
-    }
-    close() {}
-  }
+test("parseSseFrame joins data lines and ignores comments", () => {
+  assert.equal(parseSseFrame("data: {\"type\": \"done\"}\n\n"), '{\"type\": \"done\"}');
+  assert.equal(parseSseFrame(": ping\ndata: a\ndata: b"), "a\nb");
+  assert.equal(parseSseFrame("event: message\n\n"), "");
+});
 
+test("createChatLive notifies idle busy on snapshot", async () => {
+  const calls = [];
   const seen = { busy: [] };
   const live = createChatLive({
     sessionId: "idle",
@@ -274,31 +289,19 @@ test("createChatLive notifies idle busy on snapshot", async () => {
       eventSeq: 0,
       working: false,
     }),
-    eventSourceFactory: () => new FakeEventSource(),
+    eventStreamFactory: hangingStreamFactory(calls),
     onBusy: (busy) => seen.busy.push(busy),
   });
 
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(seen.busy, [false]);
+  assert.equal(calls.length, 1);
   live.close();
+  assert.equal(calls[0].aborted, true);
 });
 
 test("createChatLive snapshots then applies sequenced SSE", async () => {
-  const sources = [];
-  class FakeEventSource {
-    constructor(url) {
-      this.url = url;
-      this.onmessage = null;
-      this.onerror = null;
-      this.onopen = null;
-      this.closed = false;
-      sources.push(this);
-    }
-    close() {
-      this.closed = true;
-    }
-  }
-
+  const calls = [];
   const seen = { busy: [], messages: [], sessions: [], sync: [] };
   const live = createChatLive({
     sessionId: "abc",
@@ -309,7 +312,7 @@ test("createChatLive snapshots then applies sequenced SSE", async () => {
       working: true,
       sync: "snapshot",
     }),
-    eventSourceFactory: (url) => new FakeEventSource(url),
+    eventStreamFactory: hangingStreamFactory(calls),
     onBusy: (busy) => seen.busy.push(busy),
     onMessages: (msgs) => seen.messages.push(msgs),
     onSession: (session) => seen.sessions.push(session),
@@ -319,42 +322,23 @@ test("createChatLive snapshots then applies sequenced SSE", async () => {
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(seen.busy.at(-1), true);
   assert.equal(seen.messages[0][0].id, 1);
-  assert.equal(sources.length, 1);
-  assert.match(sources[0].url, /after=3/);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /after=3/);
 
-  sources[0].onmessage({
-    data: JSON.stringify({
-      type: "done",
-      seq: 4,
-      working: false,
-      session: { id: "abc", turn_state: "idle" },
-      message: { id: 1, direction: "agent", status: "done", body: "Hi" },
-    }),
-  });
+  calls[0].onFrame(JSON.stringify({
+    type: "done",
+    seq: 4,
+    working: false,
+    session: { id: "abc", turn_state: "idle" },
+    message: { id: 1, direction: "agent", status: "done", body: "Hi" },
+  }));
   assert.equal(seen.busy.at(-1), false);
   assert.equal(seen.sync.includes("live"), true);
   live.close();
 });
 
-test("createChatLive goes live on SSE open without a payload", async () => {
-  const sources = [];
-  class FakeEventSource {
-    constructor(url) {
-      this.url = url;
-      this.onmessage = null;
-      this.onerror = null;
-      this.onopen = null;
-      this.closed = false;
-      sources.push(this);
-      queueMicrotask(() => {
-        if (!this.closed) this.onopen?.();
-      });
-    }
-    close() {
-      this.closed = true;
-    }
-  }
-
+test("createChatLive goes live on stream open without a payload", async () => {
+  const calls = [];
   const seen = { sync: [] };
   const live = createChatLive({
     sessionId: "idle",
@@ -364,33 +348,24 @@ test("createChatLive goes live on SSE open without a payload", async () => {
       eventSeq: 0,
       working: false,
     }),
-    eventSourceFactory: (url) => new FakeEventSource(url),
+    eventStreamFactory: (url, opts) => {
+      const call = { url, ...opts };
+      calls.push(call);
+      queueMicrotask(() => opts.onOpen?.());
+      return hangingStreamFactory([])(url, opts);
+    },
     onSync: (sync) => seen.sync.push(sync),
   });
 
   await new Promise((r) => setTimeout(r, 0));
-  assert.equal(sources.length, 1);
+  assert.equal(calls.length, 1);
   assert.ok(seen.sync.includes("synchronizing"));
   assert.equal(seen.sync.at(-1), "live");
   live.close();
 });
 
 test("createChatLive goes live on synchronized marker", async () => {
-  const sources = [];
-  class FakeEventSource {
-    constructor(url) {
-      this.url = url;
-      this.onmessage = null;
-      this.onerror = null;
-      this.onopen = null;
-      this.closed = false;
-      sources.push(this);
-    }
-    close() {
-      this.closed = true;
-    }
-  }
-
+  const calls = [];
   const seen = { sync: [] };
   const live = createChatLive({
     sessionId: "idle",
@@ -400,13 +375,13 @@ test("createChatLive goes live on synchronized marker", async () => {
       eventSeq: 2,
       working: false,
     }),
-    eventSourceFactory: (url) => new FakeEventSource(url),
+    eventStreamFactory: hangingStreamFactory(calls),
     onSync: (sync) => seen.sync.push(sync),
   });
 
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(seen.sync.at(-1), "synchronizing");
-  sources[0].onmessage({ data: JSON.stringify({ type: "synchronized" }) });
+  calls[0].onFrame(JSON.stringify({ type: "synchronized" }));
   assert.equal(seen.sync.at(-1), "live");
   live.close();
 });
