@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"crypto/tls"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -244,8 +245,18 @@ func (a *app) runTailnet(ctx context.Context, verbose bool) error {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(targetURL)
+			// Preserve the inbound (MagicDNS) Host: pa-server decides the
+			// device-cookie `Secure` flag from it, and pairing/SSE behaviour
+			// must see the HTTPS origin the phone actually used, not the
+			// loopback backend. SetXForwarded already records the original
+			// Host in X-Forwarded-Host / X-Forwarded-Proto.
+			r.Out.Host = r.In.Host
 			r.SetXForwarded()
 		},
+		// SSE: flush every write immediately instead of buffering. Without
+		// this the phone's /events feed stalls behind proxy buffers and
+		// the PWA sits on "Reconnecting…" despite a healthy backend.
+		FlushInterval: -1,
 	}
 
 	// Edge request log: shows exactly what each client (e.g. the phone) asks
@@ -256,7 +267,11 @@ func (a *app) runTailnet(ctx context.Context, verbose bool) error {
 		proxy.ServeHTTP(w, r)
 	})
 
-	server := &http.Server{Handler: logged}
+	// Disable HTTP/2 on this hop: tsnet's ListenTLS negotiates HTTP/1.1
+	// framing for the tailnet listener, and iOS Home Screen PWAs are
+	// unreliable with HTTP/2 SSE through proxies. TLSNextProto empty
+	// keeps the hop HTTP/1.1 end to end.
+	server := &http.Server{Handler: logged, TLSNextProto: make(map[string]func(*http.Server, *tls.Conn, http.Handler))}
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- server.Serve(ln)
