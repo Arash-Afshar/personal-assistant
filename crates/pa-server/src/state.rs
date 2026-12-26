@@ -232,7 +232,8 @@ fn remove_legacy_ios_token(state_dir: &Path) {
 
 #[cfg(test)]
 mod tests {
-    use super::load_accepted_tokens;
+    use super::{load_accepted_tokens, SessionBus, EVENT_BUFFER};
+    use serde_json::json;
     use std::fs;
     use std::path::PathBuf;
 
@@ -241,6 +242,45 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn session_bus_seq_is_monotonic_and_stamps_payload() {
+        let mut bus = SessionBus::new();
+        assert_eq!(bus.last_seq(), 0);
+        let e1 = bus.publish(json!({ "type": "a" }));
+        let e2 = bus.publish(json!({ "type": "b" }));
+        assert_eq!((e1.seq, e2.seq), (1, 2));
+        assert_eq!(e1.payload.get("seq"), Some(&json!(1)));
+        assert_eq!(e2.payload.get("type"), Some(&json!("b")));
+        assert_eq!(bus.last_seq(), 2);
+    }
+
+    #[test]
+    fn session_bus_replay_after_zero_is_noop_and_after_last_is_empty() {
+        let mut bus = SessionBus::new();
+        bus.publish(json!({ "type": "a" }));
+        bus.publish(json!({ "type": "b" }));
+        // `after == 0` means "no cursor" — callers fall back to a snapshot.
+        assert!(bus.replay_after(0).unwrap().is_empty());
+        assert!(bus.replay_after(2).unwrap().is_empty());
+        assert_eq!(bus.replay_after(1).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn session_bus_replay_after_gap_reports_oldest_and_last() {
+        let mut bus = SessionBus::new();
+        for i in 0..EVENT_BUFFER + 3 {
+            bus.publish(json!({ "type": "tick", "i": i }));
+        }
+        // Buffer keeps only the last EVENT_BUFFER events; seq 1..=3 evicted.
+        let err = bus.replay_after(1).unwrap_err();
+        assert_eq!(err.oldest, 4);
+        assert_eq!(err.last, (EVENT_BUFFER + 3) as u64);
+        // A cursor inside the retained window replays exactly the tail.
+        let tail = bus.replay_after(EVENT_BUFFER as u64).unwrap();
+        assert_eq!(tail.len(), 3);
+        assert_eq!(tail.first().unwrap().seq, EVENT_BUFFER as u64 + 1);
     }
 
     #[test]

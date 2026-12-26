@@ -1499,6 +1499,36 @@ mod tests {
     }
 
     #[test]
+    fn list_messages_is_after_only_and_ascending() {
+        let store = temp_store("messages-after");
+        let session = seed_session(&store);
+        let m1 = store.add_message(&session.id, "user", "one", None, None).unwrap();
+        let m2 = store.add_message(&session.id, "agent", "two", None, None).unwrap();
+        let m3 = store.add_message(&session.id, "user", "three", None, None).unwrap();
+        let all = store.list_messages(&session.id, 0).unwrap();
+        assert_eq!(all.iter().map(|m| m.id).collect::<Vec<_>>(), vec![m1.id, m2.id, m3.id]);
+        let tail = store.list_messages(&session.id, m2.id).unwrap();
+        assert_eq!(tail.iter().map(|m| m.id).collect::<Vec<_>>(), vec![m3.id]);
+        assert!(store.list_messages(&session.id, m3.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn list_turn_events_for_session_orders_by_seq_and_limits() {
+        let store = temp_store("session-events");
+        store.append_turn_event("s1", "t1", "message", &json!({ "n": 1 })).unwrap();
+        store.append_turn_event("s1", "t1", "tool", &json!({ "n": 2 })).unwrap();
+        store.append_turn_event("s2", "t2", "message", &json!({ "n": 3 })).unwrap();
+        store.append_turn_event("s1", "t1", "done", &json!({ "n": 4 })).unwrap();
+        let events = store.list_turn_events_for_session("s1", 0, 10).unwrap();
+        assert_eq!(events.len(), 3);
+        assert_eq!(events.iter().map(|e| e.r#type.as_str()).collect::<Vec<_>>(), vec!["message", "tool", "done"]);
+        let after = store.list_turn_events_for_session("s1", events[1].seq, 10).unwrap();
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0].r#type, "done");
+        assert!(store.list_turn_events_for_session("s1", 0, 2).unwrap().len() == 2);
+    }
+
+    #[test]
     fn claim_turn_cas_rejects_second_sender() {
         let store = temp_store("cas");
         let session = seed_session(&store);
